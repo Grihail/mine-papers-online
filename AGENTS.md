@@ -68,7 +68,7 @@ UI changes:
 
 Docs:
 - Notable changes go under `## [Unreleased]` in `CHANGELOG.md`, in English (it becomes the CurseForge description).
-- README.md / README.ru.md stay ~40 lines for players: no internals, no layout, no NBT. Technical notes go to `docs/`.
+- README.md stays ~40 lines for players: no internals, no layout, no NBT. Technical notes go to `docs/`.
 
 Files and tools:
 - Edit files with editor tools, or Python (`encoding='utf-8', newline='\n'`) / sed for scripted edits. Never rewrite files with PowerShell 5.1 `Get-Content` / `Set-Content`: it garbles Russian text and adds a BOM that breaks Gradle.

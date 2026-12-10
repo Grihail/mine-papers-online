@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 - The drawing editor: pencil, brush, eraser, fill, eyedropper, pixel selection, and lines, arrows, rectangles, ellipses and text that stay editable and can be rotated. The drawing lies exactly on the visible part of the picture's image and takes its pixel size and colors. The Clear button starts the drawing over. Text can mix colors, fonts, sizes, bold and italic: select letters with the mouse or Shift+arrows and change them in the top bar. Tools are grouped as in Photoshop (hold or right-click a tool button for the rest of its group, Shift+hotkey cycles). Rectangular marquee, elliptical marquee, lasso and polygonal lasso (one tool group) select pixels together with the shapes they touch, to move, copy or delete them at once. Shift adds to the selection, Alt subtracts, Shift+Alt intersects; selections can be undone and redone like any other step. Pixels drawn after a shape lie above it: the drawing keeps the order in which things were drawn. Cancel asks before throwing away unsaved changes. Zoom with the mouse wheel, undo and redo, a color picker, the picture under the drawing with adjustable opacity, and the drawing resolution in pixels per block.
 - New server setting `exclusiveDrawing` in config/minepapers.json (default `false`): only one player at a time can draw on a picture.
 
+### Changed
+
+- The license is now PolyForm Shield 1.0.0 instead of LGPLv3. You can still use, change and share the mod, but not to offer a product that competes with it. Versions released before stay under LGPLv3.
+
 ## [1.6.1]
 
 ### Added

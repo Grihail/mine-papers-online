@@ -1,6 +1,6 @@
 modLoader = "javafml"
 loaderVersion = "[${forge_major},)"
-license = "LGPL-3.0"
+license = "PolyForm-Shield-1.0.0"
 
 [[mods]]
 modId = "minepapers"

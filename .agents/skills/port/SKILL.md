@@ -134,7 +134,7 @@ cd "<репозиторий>"; export JAVA_HOME="/c/Program Files/Java/jdk-25"
 ## 7. Документы и учёт
 
 - `CHANGELOG.md` (английский): строка `- Minecraft <версии> on <загрузчик> (...)` в `[Unreleased]`, или в раздел версии, которую назвал пользователь.
-- `README.md` и `README.ru.md` - только строка таблицы версий.
+- `README.md` - только строка таблицы версий.
 - `docs/development.md` и `docs/development.ru.md`: список jar, схема папок, абзац о различиях узла.
 - CI и публикация (`.github/scripts/curseforge_publish.py`) находят цели сами по `modern/versions/*`; новый загрузчик - в `LOADERS` скрипта, новая мажорная Java - в `setup-java` workflow.
 - Память проекта (`porting-plan`): что сделано, чего нет.
