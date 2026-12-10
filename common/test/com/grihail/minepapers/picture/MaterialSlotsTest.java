@@ -490,13 +490,18 @@ class MaterialSlotsTest {
         s.reload();
         s.settings.localPath = "cats";
         s.settings.files = new byte[] { 1 };
+        byte[] drawing = new byte[PictureSettings.DRAWING_BYTES];
+        drawing[0] = 5;
+        s.settings.drawing = drawing;
         s.save(() -> {
             s.settings.mode = PictureSettings.MODE_DECAL; // без рамки и без холста
             s.settings.title = "New";
             s.settings.files = new byte[] { 9 };
+            s.settings.drawing = PictureSettings.NO_FILES; // рисунок клиент не меняет
         }, ALICE, "Alice");
         assertEquals("New", s.settings.title);
         assertArrayEquals(new byte[] { 1 }, s.settings.files);
+        assertArrayEquals(drawing, s.settings.drawing);
         assertEquals(3, s.receivedCount("planks"));
         assertEquals(3, s.receivedCount("stone"));
         assertNull(s.held0().materials[0]);

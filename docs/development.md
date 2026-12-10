@@ -147,6 +147,7 @@ Package `com.grihail.minepapers`. Only things that do not depend on the game ver
 | `picture/PictureLights.java` | Light blocks of a glowing picture: which cells are taken and their update. The version places the blocks. |
 | `picture/BreakTimer.java` | Server check that the player broke the picture long enough. |
 | `picture/MapTag.java` | An in-memory settings tag, to compare settings without version classes. |
+| `drawing/` | The drawing over a picture (paint brush, 1.12.2): the document (a stack of vector shapes and raster layers in creation order), its file format (`MPD2`, the old `MPD1` is read) and baking into an image, raster tools, undo history and the editor state without widgets (`DrawingEditor`). Shapes can be rotated; text can have runs of different style; the selection is a pixel mask (`Selection`: rect, ellipse, lasso, polygonal lasso) that also captures shapes. In the world the drawing is stretched onto the visible part of the image (`PictureMesh.drawingRect`, `ImageStylizer.Layout.drawing`), the same area the editor shows. The version draws the editor and forwards input. |
 
 ### Version folders
 
@@ -172,6 +173,8 @@ All versions are organized the same way. Packages inside `com.grihail.minepapers
 | `client/MinePapersClientHost.java` | `ClientHost` implementation for this version. |
 | `server/ServerImages.java` | Player permissions for a picture and the `ServerHost` implementation. |
 | `network/` | Network packets (see [Network packets](#network-packets)). |
+| `item/ItemPaintBrush.java`, `client/GuiDrawing.java`, `server/DrawingLocks.java` | 1.12.2 only: the paint brush and its recipe, the drawing editor, who is drawing on which picture (`exclusiveDrawing`). |
+| `client/DrawingCanvas.java`, `client/DrawingColorPicker.java`, `client/DrawingWidgets.java` | 1.12.2 only, parts of `GuiDrawing`: the canvas view (zoom, pan, the stack composited by the editor as one texture, selection overlays; the document sits on the image's rect, as in the world), the color popup, buttons and lists with icons from `textures/gui/drawing.png`. |
 
 Version differences:
 
@@ -194,7 +197,7 @@ The common code does not know Minecraft classes. Everything version-specific com
 - the "connected to a server" and "server running in this client" flags;
 - the current world id: the singleplayer world folder or the server address (the frame cache is split by it);
 - uploading a frame to video memory and freeing it. Each version has its own texture handle: in 1.7.10 and 1.12.2 it is an OpenGL texture id, in 1.21.1 a `ResourceLocation`. The common code keeps it as an `Object` and passes it back to the version's renderer;
-- sending the three client packets for picture exchange.
+- sending the three client packets for picture exchange and the packet that saves a drawing (`sendDrawing`, does nothing by default: drawings exist only in 1.12.2).
 
 `ClientHost.install` also registers the TwelveMonkeys WebP reader in ImageIO, because ImageIO cannot read WebP by itself. The full TwelveMonkeys libraries weigh ~500 KB, so the `shrinkWebp` task in the root `build.gradle` runs them through ProGuard with the rules from `common/proguard/webp.pro`. ProGuard keeps only the WebP reader and what it needs (~90 KB), gives the classes short names and moves them into the `com.grihail.minepapers.lib` package, so they cannot clash with a full TwelveMonkeys copy from another mod. The resulting classes go into the jar together with the resources, the same way in both versions. The mod itself is not compiled against TwelveMonkeys: `ClientHost` creates the reader by the name `com.grihail.minepapers.lib.WebPImageReaderSpi`, set in `common/proguard/webp.map`. The table of old and new names (to read a stack trace from a crash report) is the subproject's `build/webp/mapping.txt`.
 
@@ -202,7 +205,7 @@ The common code does not know Minecraft classes. Everything version-specific com
 
 - the current world folder;
 - picture settings by dimension and the number from `PictureTarget`;
-- writing the list of uploaded pictures into the picture;
+- writing the list of uploaded pictures into the picture, and the drawing (`setDrawing`, does nothing by default);
 - sending the two server packets.
 
 The player and dimension are passed to `ImageStore` as `Object`. The common code only stores them and hands them back to the version. For a picture item, the UUID of the player whose inventory holds it is passed instead of the dimension.
@@ -248,7 +251,7 @@ A new key is added to all four JSON files.
 | `textures/misc/nsfw.png` | Red "18+" mark on a hidden NSFW picture. |
 | `flattening.txt` | Table "old item name + metadata -> name in newer versions". Needed to paste a picture config from 1.7.10 into 1.21.1 and back. Built from the vanilla DataFixer. |
 
-Resources needed by only one version live in its folder. In 1.21.1 these are the item models, recipes and the tag (in `modern/src/main/resources`), plus the mod description for each loader: `neoforge.mods.toml`, and `fabric.mod.json` with the mixins and the access widener. The tag `data/sable/tags/entity_type/wall_entities.json` is for Sable (Create Aeronautics sublevels): with it, the picture moves along with the moving contraption it hangs on. In 1.7.10 these are `mcmod.info` and `version.properties` (the mod version for FML), in 1.12.2 the same plus the item models (`models/item`).
+Resources needed by only one version live in its folder. In 1.21.1 these are the item models, recipes and the tag (in `modern/src/main/resources`), plus the mod description for each loader: `neoforge.mods.toml`, and `fabric.mod.json` with the mixins and the access widener. The tag `data/sable/tags/entity_type/wall_entities.json` is for Sable (Create Aeronautics sublevels): with it, the picture moves along with the moving contraption it hangs on. In 1.7.10 these are `mcmod.info` and `version.properties` (the mod version for FML), in 1.12.2 the same plus the item models (`models/item`) and the paint brush texture (`textures/items/paint_brush.png`).
 
 ## Data and formats
 
@@ -279,6 +282,7 @@ The same for all versions (`PictureSettings`):
 | `Fit`, `PPB`, `Mode` | Fit, pixels per block, look. The look is a combination of frame and canvas: 0-3 are the old looks (panel, frame, graffiti, plate), 4-8 are new combinations (see `PictureSettings.LOOK_FRAME`). |
 | `GlowPart` | What glows: 0 the picture with its canvas (default, no key), 1 only the frame, 2 everything. |
 | `Files` | Pictures on the server: consecutive 20-byte SHA-1 hashes. |
+| `Drawing` | The drawing over the picture: SHA-1 of the document and SHA-1 of the baked image (40 bytes). Set only by the server. |
 
 Materials are written by the version: `Border`, `Canvas`, `Glow` (item id for the texture) and `BorderItem`, `CanvasItem`, `GlowItem` (the item itself). 1.7.10 and 1.12.2 also have `BorderMeta`, `CanvasMeta`, `GlowMeta`.
 
@@ -343,7 +347,7 @@ Example JSON that the copy button puts on the clipboard:
 | `config/minepapers.json` | Mod settings (see [Mod settings](../README.md#config)). |
 | `<game folder>/minepapers-cache/` | Cache of pictures downloaded from the server and prepared for upload. The file name is the SHA-1 in hex. |
 | `<game folder>/minepapers-cache/covers/` | The last shown frame of every picture (`Covers`). The file name is the SHA-1 of the world, dimension and picture place. Frames not shown for 30 days are deleted. |
-| `<world folder>/minepapers/` | Pictures uploaded to the server. The file name is the SHA-1 in hex. |
+| `<world folder>/minepapers/` | Pictures uploaded to the server, and drawings: the document and the baked image. The file name is the SHA-1 in hex. |
 
 A picture file on the server starts with a 12-byte header: `MPI1`, then the original width and height of the picture. Then comes the image file itself. The original size is needed because large pictures are scaled down before sending, while fitting is calculated from the original size. The weight limit comes from the `maxImageMb` setting (16 MB by default); the client gets it from the server when the picture window opens.
 
@@ -360,6 +364,10 @@ A picture file on the server starts with a 12-byte header: `MPI1`, then the orig
 | `PacketFileChunk.Upload` | client -> server | A chunk of an uploaded picture, up to 30000 bytes. |
 | `PacketHashes.Request` | client -> server | Send me these pictures. |
 | `PacketFileChunk` | server -> client | A chunk of a picture, up to 32 KB. `total = -1` means the server has no such picture. |
+| `PacketOpenDrawing` | client -> server | Open the drawing editor (right-click with the paint brush, 1.12.2). The server checks the rights and the `exclusiveDrawing` lock. |
+| `PacketDrawingOpened` | server -> client | Drawing is allowed: open the editor; also carries `maxImageMb`. |
+| `PacketSaveDrawing` | client -> server | SHA-1 of the drawing document and baked image (or empty - remove the drawing). The server asks for missing files like for pictures, then writes `Drawing`. |
+| `PacketCloseDrawing` | client -> server | The editor was closed without saving: release the lock. |
 
 The rate is limited so as not to flood the connection. The client sends 2 chunks per tick. The server sends up to 3 chunks per tick to one player and up to 24 chunks per tick in total.
 

@@ -45,6 +45,9 @@ public final class ModConfig {
     /** Рецепт новой рамки (см. FrameRecipe): можно заменить любыми предметами, в том числе из других модов, без формы или с формой до 3x3. Неверный в файле — остаётся рецепт по умолчанию. */
     public static FrameRecipe recipe = FrameRecipe.DEFAULT;
 
+    /** Рисовать на картине кистью (редактор рисунка) может только один игрок за раз: пока он рисует, остальным сервер отказывает. false — рисовать можно вместе, сохранится последний сохранённый рисунок. */
+    public static boolean exclusiveDrawing = false;
+
     private ModConfig() {}
 
     /** Лимит maxImageMb в байтах. */
@@ -83,6 +86,7 @@ public final class ModConfig {
             if (json.has("titleNeedsSneak")) titleNeedsSneak = json.get("titleNeedsSneak").getAsBoolean();
             if (json.has("disassembleSigned")) disassembleSigned = json.get("disassembleSigned").getAsBoolean();
             if (json.has("disassembleLocked")) disassembleLocked = json.get("disassembleLocked").getAsBoolean();
+            if (json.has("exclusiveDrawing")) exclusiveDrawing = json.get("exclusiveDrawing").getAsBoolean();
             if (json.has("maxImageMb")) maxImageMb = Math.max(1, Math.min(MAX_IMAGE_MB_CEILING, json.get("maxImageMb").getAsInt()));
             if (json.has("recipe")) {
                 try {
@@ -92,7 +96,8 @@ public final class ModConfig {
                 }
             }
             // Файл прежней версии — дописываем новые настройки (со значениями по умолчанию).
-            if (!json.has("hideNsfw") || !json.has("titleNeedsSneak") || !json.has("disassembleSigned") || !json.has("disassembleLocked") || !json.has("maxImageMb") || !json.has("recipe")) {
+            if (!json.has("hideNsfw") || !json.has("titleNeedsSneak") || !json.has("disassembleSigned") || !json.has("disassembleLocked") || !json.has("maxImageMb") || !json.has("recipe")
+                || !json.has("exclusiveDrawing")) {
                 save(file);
             }
         } catch (Exception e) {
@@ -118,6 +123,10 @@ public final class ModConfig {
             + "  // The heaviest picture players can upload to this server, in megabytes (1 to " + MAX_IMAGE_MB_CEILING + "). Heavier pictures are scaled\n"
             + "  // down before uploading, and a heavier animated GIF becomes a still picture. Applies to new uploads only.\n"
             + "  \"maxImageMb\": " + maxImageMb + ",\n"
+            + "\n"
+            + "  // true: only one player at a time can draw on a picture with the paint brush; others are refused until they finish.\n"
+            + "  // false: several players can draw at once, the last saved drawing wins.\n"
+            + "  \"exclusiveDrawing\": " + exclusiveDrawing + ",\n"
             + "\n"
             + "  // Recipe of a new picture frame. \"ingredients\": a shapeless recipe, items in any order (1 to 9).\n"
             + "  // Or a shaped one: \"pattern\" (1 to 3 rows of 1 to 3 characters, a space is an empty cell) and \"key\"\n"

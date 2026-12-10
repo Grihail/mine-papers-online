@@ -100,14 +100,14 @@ class PictureSettingsTest {
         // Клиент Алисы просит закрыть замок от имени Боба: картина всё равно становится её.
         s.owner = BOB;
         s.ownerName = "Bob";
-        s.keepServerFields(s.getOriginKey(), PictureSettings.NO_FILES, null, "", null, "", ALICE, "Alice");
+        s.keepServerFields(s.getOriginKey(), PictureSettings.NO_FILES, PictureSettings.NO_FILES, null, "", null, "", ALICE, "Alice");
         assertEquals(ALICE, s.owner);
         assertEquals("Alice", s.ownerName);
         assertTrue(s.mayEdit(ALICE));
         assertFalse(s.mayEdit(BOB));
         // Открыть замок может только владелец (до этого сервер не пустит чужого), и картина снова ничья.
         s.owner = null;
-        s.keepServerFields(s.getOriginKey(), PictureSettings.NO_FILES, ALICE, "Alice", null, "", ALICE, "Alice");
+        s.keepServerFields(s.getOriginKey(), PictureSettings.NO_FILES, PictureSettings.NO_FILES, ALICE, "Alice", null, "", ALICE, "Alice");
         assertNull(s.owner);
     }
 
@@ -115,16 +115,16 @@ class PictureSettingsTest {
     void signatureIsForeverAndOnlyWithoutLock() {
         PictureSettings s = new PictureSettings();
         s.signer = BOB; // просьба подписать
-        s.keepServerFields(null, PictureSettings.NO_FILES, null, "", null, "", ALICE, "Alice");
+        s.keepServerFields(null, PictureSettings.NO_FILES, PictureSettings.NO_FILES, null, "", null, "", ALICE, "Alice");
         assertEquals(ALICE, s.signer, "signed by the sender, not by the name in the packet");
         // Снять подпись нельзя: клиент прислал пустую — сервер оставляет прежнюю.
         s.signer = null;
-        s.keepServerFields(null, PictureSettings.NO_FILES, null, "", ALICE, "Alice", BOB, "Bob");
+        s.keepServerFields(null, PictureSettings.NO_FILES, PictureSettings.NO_FILES, null, "", ALICE, "Alice", BOB, "Bob");
         assertEquals(ALICE, s.signer);
         // Заприваченную не подписывают.
         PictureSettings locked = new PictureSettings();
         locked.signer = BOB;
-        locked.keepServerFields(null, PictureSettings.NO_FILES, ALICE, "Alice", null, "", ALICE, "Alice");
+        locked.keepServerFields(null, PictureSettings.NO_FILES, PictureSettings.NO_FILES, ALICE, "Alice", null, "", ALICE, "Alice");
         assertNull(locked.signer);
     }
 
@@ -133,10 +133,47 @@ class PictureSettingsTest {
         PictureSettings s = new PictureSettings();
         s.localPath = "cats";
         byte[] files = new byte[20];
-        s.keepServerFields("local:cats", files, null, "", null, "", ALICE, "Alice");
+        s.keepServerFields("local:cats", files, PictureSettings.NO_FILES, null, "", null, "", ALICE, "Alice");
         assertSame(files, s.files);
-        s.keepServerFields("local:dogs", files, null, "", null, "", ALICE, "Alice");
+        s.keepServerFields("local:dogs", files, PictureSettings.NO_FILES, null, "", null, "", ALICE, "Alice");
         assertEquals(0, s.files.length);
+    }
+
+    @Test
+    void drawingIsKeptByServerAndSurvivesNbt() {
+        PictureSettings s = new PictureSettings();
+        byte[] drawing = new byte[PictureSettings.DRAWING_BYTES];
+        drawing[0] = 7;
+        drawing[PictureSettings.DRAWING_BYTES - 1] = 9;
+        // Клиент прислал настройки без рисунка (или с чужим) — сервер возвращает свой.
+        s.drawing = new byte[] { 1, 2 };
+        s.keepServerFields(null, PictureSettings.NO_FILES, drawing, null, "", null, "", ALICE, "Alice");
+        assertSame(drawing, s.drawing);
+        assertTrue(s.hasDrawing());
+        assertEquals("07", s.getDrawingDocHex().substring(0, 2));
+        assertTrue(s.getDrawingBakedHex().endsWith("09"));
+
+        PictureSettings b = new PictureSettings();
+        b.readSettings(MapTag.of(s));
+        assertArrayEquals(drawing, b.drawing);
+
+        // Без рисунка ключа нет; испорченный (не 40 байт) читается как "нет рисунка".
+        PictureSettings none = new PictureSettings();
+        assertFalse(MapTag.of(none).contains("Drawing"));
+        assertNull(none.getDrawingDocHex());
+        MapTag broken = MapTag.of(none);
+        broken.putByteArray("Drawing", new byte[] { 1, 2, 3 });
+        none.readSettings(broken);
+        assertFalse(none.hasDrawing());
+    }
+
+    @Test
+    void drawingIsNotSharedByPuzzle() {
+        PictureSettings a = new PictureSettings();
+        a.drawing = new byte[PictureSettings.DRAWING_BYTES];
+        PictureSettings b = new PictureSettings();
+        b.copyPuzzleSettings(a);
+        assertFalse(b.hasDrawing());
     }
 
     @Test

@@ -177,6 +177,40 @@ public final class ImageSync {
         }
     }
 
+    // ===================================================================== Рисунок (редактор рисунка)
+
+    /** Сохранить рисунок картины target: документ (doc) и запечённая картинка (baked) кладутся в кэш, сервер получает их SHA-1 и попросит те файлы, которых у него нет. doc или baked null — убрать рисунок. Можно вызывать из любого потока (редактор готовит файлы в фоне). */
+    public static void saveDrawing(final int target, final byte[] doc, final byte[] baked) {
+        if (doc == null || baked == null) {
+            MAIN.add(() -> {
+                if (isConnected()) ClientHost.get().sendDrawing(target, PictureSettings.NO_FILES);
+            });
+            return;
+        }
+        WORKER.submit(() -> {
+            byte[] docHash = SharedImage.sha1(doc), bakedHash = SharedImage.sha1(baked);
+            String docHex = SharedImage.hex(docHash), bakedHex = SharedImage.hex(bakedHash);
+            if (!writeCache(docHex, doc) || !writeCache(bakedHex, baked)) return;
+            CACHED.add(docHex);
+            CACHED.add(bakedHex);
+            final byte[] drawing = new byte[PictureSettings.DRAWING_BYTES];
+            System.arraycopy(docHash, 0, drawing, 0, SharedImage.HASH_BYTES);
+            System.arraycopy(bakedHash, 0, drawing, SharedImage.HASH_BYTES, SharedImage.HASH_BYTES);
+            MAIN.add(() -> {
+                if (isConnected()) ClientHost.get().sendDrawing(target, drawing);
+            });
+        });
+    }
+
+    /** Документ рисунка для редактора (PictureSettings.getDrawingDocHex): байты из кэша или null, пока он качается с сервера (запрос уходит сам, вызывать снова в следующих кадрах). Клиентский поток. @throws IOException на сервере его нет или кэш не читается */
+    public static byte[] loadDrawing(String hex) throws IOException {
+        if (!ensure(hex)) {
+            if (isFailed(hex)) throw new IOException("Drawing " + hex + " is not on the server");
+            return null;
+        }
+        return read(hex);
+    }
+
     // ===================================================================== Выкладывание
 
     /** Выложить картинки локального источника рамки на сервер, чтобы их увидели все. Если у этого игрока таких файлов нет, ничего не происходит. @param target картина, к которой относятся картинки (PictureTarget) */

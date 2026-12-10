@@ -30,6 +30,7 @@ Craft the frame from an item frame and a painting. Right-click a hanging picture
 | `disassembleSigned` | `false` | Allow taking signed pictures apart in crafting. |
 | `disassembleLocked` | `false` | Allow taking locked pictures apart in crafting. |
 | `maxImageMb` | `16` | The heaviest picture that can be uploaded to the server, in MB (1 to 256). A heavier GIF loses its animation. |
+| `exclusiveDrawing` | `false` | Only one player at a time can draw on a picture with the paint brush (1.12.2). |
 
 ## Building
 

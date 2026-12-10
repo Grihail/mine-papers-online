@@ -237,12 +237,13 @@ public abstract class MaterialSlots<S> {
         PictureSettings frame = frame();
         String origin = frame.getOriginKey();
         byte[] files = frame.files;
+        byte[] drawing = frame.drawing;
         UUID owner = frame.owner;
         String ownerName = frame.ownerName;
         UUID signer = frame.signer;
         String signerName = frame.signerName;
         readSettings.run();
-        frame.keepServerFields(origin, files, owner, ownerName, signer, signerName, player, playerName);
+        frame.keepServerFields(origin, files, drawing, owner, ownerName, signer, signerName, player, playerName);
         // Подпись уникальна: стопку картин-предметов не подписывают (подпись размножилась бы).
         if (signer == null && pictures() > 1) {
             frame.signer = null;

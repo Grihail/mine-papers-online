@@ -90,6 +90,8 @@ public class PictureSettings {
     /** Картинки локального источника, выложенные на сервер: подряд идущие SHA-1 (по 20 байт). Их видят все игроки; пусто — файлы ещё не отправлены, и картинку видит только тот, у кого они есть. */
     public byte[] files = NO_FILES;
     private byte[] keyFiles;
+    /** Рисунок кистью поверх картины (редактор рисунка): SHA-1 документа (.mpd, его правит редактор) и SHA-1 запечённой картинки (её видят все), по 20 байт; пусто — рисунка нет. Файлы лежат на сервере, как выложенные картинки. Меняет только сервер (PacketSaveDrawing), в конфиг JSON и общие настройки пазла не попадает. */
+    public byte[] drawing = NO_FILES;
     private String filesKey;
     /** Имя файла или подпапки внутри config/minepapers */
     public String localPath = "";
@@ -159,10 +161,28 @@ public class PictureSettings {
         return owner == null || owner.equals(player);
     }
 
-    /** Сервер только что прочитал настройки от клиента игрока player (PacketSaveFrame) — возвращает то, что клиент сам менять не может: список картинок на сервере (его меняет только сервер, PacketOfferFiles) и владельца. Владельца клиент только просит: замок закрыт — картина становится его (если ничья), открыт — снова ничья; чужое имя подставить нельзя. Подпись тоже только просит: её ставит сервер, если картину ещё никто не подписал и привата на ней не было. Параметры — значения до чтения. */
-    public void keepServerFields(String origin, byte[] files, UUID owner, String ownerName, UUID signer, String signerName,
-                                 UUID player, String playerName) {
+    /** Размер рисунка в байтах: два SHA-1. */
+    public static final int DRAWING_BYTES = 2 * SharedImage.HASH_BYTES;
+
+    public boolean hasDrawing() {
+        return drawing.length == DRAWING_BYTES;
+    }
+
+    /** SHA-1 документа рисунка в hex (null — рисунка нет). */
+    public String getDrawingDocHex() {
+        return hasDrawing() ? SharedImage.hex(drawing, 0, SharedImage.HASH_BYTES) : null;
+    }
+
+    /** SHA-1 запечённой картинки рисунка в hex (null — рисунка нет). */
+    public String getDrawingBakedHex() {
+        return hasDrawing() ? SharedImage.hex(drawing, SharedImage.HASH_BYTES, SharedImage.HASH_BYTES) : null;
+    }
+
+    /** Сервер только что прочитал настройки от клиента игрока player (PacketSaveFrame) — возвращает то, что клиент сам менять не может: список картинок на сервере (его меняет только сервер, PacketOfferFiles), рисунок (PacketSaveDrawing) и владельца. Владельца клиент только просит: замок закрыт — картина становится его (если ничья), открыт — снова ничья; чужое имя подставить нельзя. Подпись тоже только просит: её ставит сервер, если картину ещё никто не подписал и привата на ней не было. Параметры — значения до чтения. */
+    public void keepServerFields(String origin, byte[] files, byte[] drawing, UUID owner, String ownerName, UUID signer,
+                                 String signerName, UUID player, String playerName) {
         this.files = origin != null && origin.equals(getOriginKey()) ? files : NO_FILES;
+        this.drawing = drawing;
         boolean sign = this.signer != null;
         this.signer = signer;
         this.signerName = signerName;
@@ -209,6 +229,8 @@ public class PictureSettings {
 
     /** Клиентский кэш последнего нарисованного варианта картинки (см. client.RenderPicture). На сервере не используется. */
     public Object clientRenderState;
+    /** Клиентский кэш последней показанной текстуры рисунка (см. client.PictureMesh.drawingVariant): пока готовится новый рисунок, виден прежний. На сервере не используется. */
+    public Object clientDrawingState;
     /** Группа пазла, в которую на клиенте собралась эта картина (PuzzleGroup), или null — картина сама по себе. На сервере не используется. */
     public PuzzleGroup clientPuzzle;
 
@@ -535,6 +557,7 @@ public class PictureSettings {
         tag.putInt("Mode", mode);
         tag.putInt("Molding", moldingWidth);
         if (files.length > 0) tag.putByteArray("Files", files);
+        if (hasDrawing()) tag.putByteArray("Drawing", drawing);
     }
 
     /** Читает настройки без материалов. Размер и место холста приводятся к допустимым: от них зависит хитбокс. */
@@ -614,6 +637,8 @@ public class PictureSettings {
         mode = range(tag.getInt("Mode"), 0, LOOK_COUNT - 1);
         moldingWidth = tag.contains("Molding") ? range(tag.getInt("Molding"), 1, MAX_MOLDING) : DEFAULT_MOLDING;
         files = tag.getByteArray("Files");
+        drawing = tag.getByteArray("Drawing");
+        if (drawing.length != DRAWING_BYTES) drawing = NO_FILES;
     }
 
     /** Текст, разбитый на строки не длиннее width символов (по словам; переводы строк сохраняются) — для подсказки предмета. */

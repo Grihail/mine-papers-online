@@ -29,6 +29,7 @@ class ImageStoreTest {
 
     private final PictureSettings frame = new PictureSettings();
     private byte[] shared;
+    private byte[] drawing;
     private final List<byte[]> needs = new ArrayList<byte[]>();
     private final List<int[]> chunks = new ArrayList<int[]>();
     private final List<byte[]> chunkData = new ArrayList<byte[]>();
@@ -51,6 +52,11 @@ class ImageStoreTest {
             @Override
             public void shareFiles(Object world, int target, byte[] files) {
                 shared = files;
+            }
+
+            @Override
+            public void setDrawing(Object world, int target, byte[] value) {
+                drawing = value;
             }
 
             @Override
@@ -166,6 +172,49 @@ class ImageStoreTest {
         }
         assertArrayEquals(a, got);
         assertTrue(notFound, "unknown image is answered with total = -1");
+    }
+
+    @Test
+    void drawingFilesAreUploadedThenSet() {
+        byte[] doc = image(5_000, 7), baked = image(40_000, 8);
+        byte[] value = concat(SharedImage.sha1(doc), SharedImage.sha1(baked));
+        ImageStore.offerDrawing(PLAYER, "p", WORLD, 1, value);
+        assertEquals(1, needs.size());
+        assertArrayEquals(value, needs.get(0), "server asks for both files");
+        upload(doc);
+        assertNull(drawing, "baked image is still missing");
+        upload(baked);
+        assertArrayEquals(value, drawing);
+
+        // Те же файлы уже на сервере — рисунок ставится сразу.
+        drawing = null;
+        ImageStore.offerDrawing(PLAYER, "p", WORLD, 1, value);
+        assertEquals(1, needs.size());
+        assertArrayEquals(value, drawing);
+    }
+
+    @Test
+    void emptyDrawingRemovesAtOnceAndWrongSizeIsIgnored() {
+        ImageStore.offerDrawing(PLAYER, "p", WORLD, 1, new byte[0]);
+        assertArrayEquals(new byte[0], drawing);
+        drawing = null;
+        ImageStore.offerDrawing(PLAYER, "p", WORLD, 1, new byte[SharedImage.HASH_BYTES]);
+        ImageStore.offerDrawing(PLAYER, "p", WORLD, 2, new byte[0]); // картины нет
+        assertNull(drawing);
+        assertTrue(needs.isEmpty());
+    }
+
+    @Test
+    void drawingAndFilesOffersDoNotCancelEachOther() {
+        byte[] a = image(500, 9), doc = image(600, 10), baked = image(700, 11);
+        ImageStore.offer(PLAYER, "p", WORLD, 1, "local:cats", SharedImage.sha1(a));
+        byte[] value = concat(SharedImage.sha1(doc), SharedImage.sha1(baked));
+        ImageStore.offerDrawing(PLAYER, "p", WORLD, 1, value);
+        upload(a);
+        upload(doc);
+        upload(baked);
+        assertArrayEquals(SharedImage.sha1(a), shared);
+        assertArrayEquals(value, drawing);
     }
 
     private static byte[] concat(byte[] a, byte[] b) {

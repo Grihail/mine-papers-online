@@ -71,4 +71,8 @@ public abstract class ClientHost {
 
     /** Кусок выкладываемой картинки: data — байты с offset по offset + data.length из total. */
     public abstract void sendUpload(byte[] hash, int total, int offset, byte[] data);
+
+    /** Пакет "сохранить рисунок картины target": drawing — SHA-1 документа и запечённой картинки (40 байт) или пусто — убрать рисунок. Рисунок есть не во всех версиях: по умолчанию ничего не делает. */
+    public void sendDrawing(int target, byte[] drawing) {
+    }
 }

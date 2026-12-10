@@ -61,10 +61,22 @@ public final class ImageStore {
     public static void offer(UUID playerId, Object player, Object world, int target, String origin, byte[] hashes) {
         PictureSettings frame = host.frame(world, target);
         if (frame == null || !origin.equals(frame.getOriginKey())) return;
+        submit(playerId, player, new Offer(world, target, origin, hashes, playerId, false));
+    }
+
+    /** Игрок сохранил рисунок картины target (редактор рисунка): drawing — SHA-1 документа и запечённой картинки (PictureSettings.drawing), пусто — убрать рисунок. Недостающие файлы просим прислать, рисунок ставим, когда они все на сервере. Права игрока версия уже проверила. */
+    public static void offerDrawing(UUID playerId, Object player, Object world, int target, byte[] drawing) {
+        if (host.frame(world, target) == null) return;
+        if (drawing.length != 0 && drawing.length != PictureSettings.DRAWING_BYTES) return;
+        submit(playerId, player, new Offer(world, target, null, drawing, playerId, true));
+    }
+
+    /** Новое предложение заменяет прежнее того же рода для той же картины; всё есть — применяется сразу, иначе просим недостающее. */
+    private static void submit(UUID playerId, Object player, Offer offer) {
         for (Iterator<Offer> it = OFFERS.iterator(); it.hasNext();) {
-            if (it.next().isFor(world, target)) it.remove();
+            if (it.next().replacedBy(offer)) it.remove();
         }
-        Offer offer = new Offer(world, target, origin, hashes, playerId);
+        byte[] hashes = offer.hashes;
         Set<String> missing = new LinkedHashSet<String>();
         for (int i = 0; i < hashes.length; i += SharedImage.HASH_BYTES) {
             String hex = SharedImage.hex(hashes, i, SharedImage.HASH_BYTES);
@@ -125,7 +137,12 @@ public final class ImageStore {
     private static void apply(Offer offer) {
         PictureSettings frame = host.frame(offer.world, offer.target);
         // Пока картинки грузились, картину могли сломать (убрать предмет) или перенастроить на другой источник.
-        if (frame == null || !offer.origin.equals(frame.getOriginKey())) return;
+        if (frame == null) return;
+        if (offer.drawing) {
+            host.setDrawing(offer.world, offer.target, offer.hashes);
+            return;
+        }
+        if (!offer.origin.equals(frame.getOriginKey())) return;
         host.shareFiles(offer.world, offer.target, offer.hashes, offer.uploader);
     }
 
@@ -250,17 +267,21 @@ public final class ImageStore {
         final byte[] hashes;
         /** Кто предложил картинки. */
         final UUID uploader;
+        /** Это рисунок (hashes — PictureSettings.drawing), а не картинки источника (origin не нужен). */
+        final boolean drawing;
 
-        Offer(Object world, int target, String origin, byte[] hashes, UUID uploader) {
+        Offer(Object world, int target, String origin, byte[] hashes, UUID uploader, boolean drawing) {
             this.world = world;
             this.target = target;
             this.origin = origin;
             this.hashes = hashes;
             this.uploader = uploader;
+            this.drawing = drawing;
         }
 
-        boolean isFor(Object world, int target) {
-            return this.world.equals(world) && this.target == target;
+        /** Та же картина и тот же род предложения: рисунок не отменяет выкладывание картинок, и наоборот. */
+        boolean replacedBy(Offer other) {
+            return world.equals(other.world) && target == other.target && drawing == other.drawing;
         }
 
         boolean isComplete() {

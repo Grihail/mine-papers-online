@@ -62,7 +62,7 @@ public class RenderPicture extends Render<EntityPicture> {
         mesh.world = world;
         mesh.draw(tile, shown, tile.selfGlow(), tile.usesCanvas() ? FrameSkin.canvas(tile.canvas) : FrameSkin.plainCanvas(),
             FrameSkin.border(tile.border),
-            tile.glass ? FrameSkin.glass(tile.pane) : null);
+            tile.glass ? FrameSkin.glass(tile.pane) : null, PictureMesh.drawingVariant(tile));
         mesh.world = null;
 
         GlStateManager.disableBlend();
@@ -141,7 +141,7 @@ public class RenderPicture extends Render<EntityPicture> {
             finish();
             this.kind = kind;
             this.texture = texture;
-            if (kind == PICTURE || kind == DECAL) {
+            if (kind == PICTURE || kind == DECAL || kind == DRAWING) {
                 GlStateManager.bindTexture((Integer) texture);
             } else {
                 bindTexture(kind == MARK ? NSFW_MARK : (ResourceLocation) texture);

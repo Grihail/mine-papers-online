@@ -599,14 +599,25 @@ public final class PictureManager {
             return textures[i];
         }
 
+        /** Исходный размер картинки, из которой сделан вариант (0 — неизвестен). */
+        public int origWidth() {
+            return owner != null ? owner.getOrigWidth() : origW;
+        }
+
+        public int origHeight() {
+            return owner != null ? owner.getOrigHeight() : origH;
+        }
+
         public void touch() {
             lastUsed = now();
             if (owner != null) owner.lastUsed = lastUsed;
         }
 
-        /** Кадр с диска (Covers): готовая текстура и её место на холсте. */
-        static Variant fromCover(ImageStylizer.Result frame) {
+        /** Кадр с диска (Covers): готовая текстура, её место на холсте и исходный размер картинки (по нему рисунок кистью находит место картинки). */
+        static Variant fromCover(ImageStylizer.Result frame, int origW, int origH) {
             Variant v = new Variant(null, false);
+            v.origW = origW;
+            v.origH = origH;
             Styled s = new Styled();
             s.frames = new ImageStylizer.Result[] { frame };
             v.result = s;
