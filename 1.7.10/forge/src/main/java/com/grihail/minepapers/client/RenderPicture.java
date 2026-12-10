@@ -55,7 +55,7 @@ public class RenderPicture extends Render {
         mesh.world = world;
         mesh.draw(tile, shown, tile.selfGlow(), tile.usesCanvas() ? FrameSkin.canvas(tile.canvas) : FrameSkin.plainCanvas(),
             FrameSkin.border(tile.border),
-            tile.glass ? FrameSkin.glass(tile.pane) : null);
+            tile.glass ? FrameSkin.glass(tile.pane) : null, PictureMesh.drawingVariant(tile));
         mesh.world = null;
 
         // Возвращаем состояние OpenGL как было: моды вроде Angelica следят за ним и не любят "хвостов".
@@ -135,7 +135,7 @@ public class RenderPicture extends Render {
             finish();
             this.kind = kind;
             this.texture = texture;
-            if (kind == PICTURE || kind == DECAL) {
+            if (kind == PICTURE || kind == DECAL || kind == DRAWING) {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, (Integer) texture);
             } else {
                 bindTexture(kind == MARK ? NSFW_MARK : (ResourceLocation) texture);

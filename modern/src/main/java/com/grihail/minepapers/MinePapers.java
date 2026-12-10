@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.item.ItemPictureFrame;
 import com.grihail.minepapers.item.RecipePictureFrame;
 import com.grihail.minepapers.picture.ContainerPictureFrame;
@@ -51,6 +52,8 @@ public final class MinePapers {
     public static Supplier<DataComponentType<CompoundTag>> FRAME_SETTINGS;
     //?}
     public static Supplier<? extends ItemPictureFrame> FRAME;
+    /** Кисть с палитрой: ПКМ по картине — редактор рисунка. */
+    public static Supplier<? extends ItemPaintBrush> PAINT_BRUSH;
     public static Supplier<EntityType<EntityPicture>> PICTURE;
     /** Копирование настроенной рамки и сброс настроек. */
     public static Supplier<RecipeSerializer<RecipePictureFrame>> FRAME_COPY;
@@ -105,7 +108,7 @@ public final class MinePapers {
     // ---------- Что регистрировать (имена — константы рядом) ----------
 
     public static final String FRAME_ID = "picture_frame", PICTURE_ID = "picture", FRAME_COPY_ID = "frame_copy",
-        FRAME_MENU_ID = "picture_frame", FRAME_SETTINGS_ID = "frame";
+        FRAME_MENU_ID = "picture_frame", FRAME_SETTINGS_ID = "frame", PAINT_BRUSH_ID = "paint_brush";
 
     //? if >=1.20.5 {
     public static DataComponentType<CompoundTag> makeFrameSettings() {
@@ -119,6 +122,14 @@ public final class MinePapers {
         return new ItemPictureFrame(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id(FRAME_ID))));
         *///?} else {
         return new ItemPictureFrame(new Item.Properties());
+        //?}
+    }
+
+    public static ItemPaintBrush makePaintBrush() {
+        //? if >=26.1 {
+        /*return new ItemPaintBrush(new Item.Properties().stacksTo(1).setId(ResourceKey.create(Registries.ITEM, id(PAINT_BRUSH_ID))));
+        *///?} else {
+        return new ItemPaintBrush(new Item.Properties().stacksTo(1));
         //?}
     }
 

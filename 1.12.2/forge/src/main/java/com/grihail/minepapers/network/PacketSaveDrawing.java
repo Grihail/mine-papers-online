@@ -12,7 +12,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
 
-/** Клиент -> сервер: рисунок картины entityId сохранён — SHA-1 документа и запечённой картинки (PictureSettings.drawing, 40 байт) или пусто — убрать рисунок. Сервер просит недостающие файлы (ImageStore.offerDrawing) и снимает замок рисования. */
+/** Клиент -> сервер: рисунок картины entityId сохранён — SHA-1 документа и запечённой картинки (PictureSettings.drawing, 40 байт) или пусто — убрать рисунок. Сервер просит недостающие файлы (ImageStore.offerDrawing) (замок рисования снимает закрытие редактора, PacketCloseDrawing). */
 public class PacketSaveDrawing implements IMessage {
 
     private int entityId;
@@ -47,10 +47,9 @@ public class PacketSaveDrawing implements IMessage {
 
     public static void apply(EntityPlayerMP player, PacketSaveDrawing msg) {
         EntityPicture picture = ServerImages.pictureById(player.world, msg.entityId);
-        if (msg.drawing != null && picture != null && ServerImages.canChange(player, picture) && DrawingLocks.mayDraw(picture, player)) {
+        if (msg.drawing != null && picture != null && ServerImages.canChange(player, picture) && DrawingLocks.mayDraw(picture.getUniqueID(), player.getUniqueID(), ServerImages::onlineName)) {
             ImageStore.offerDrawing(player.getUniqueID(), player, player.dimension, msg.entityId, msg.drawing);
         }
-        DrawingLocks.release(player.getUniqueID());
     }
 
     public static class Handler implements IMessageHandler<PacketSaveDrawing, IMessage> {

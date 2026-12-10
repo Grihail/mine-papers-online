@@ -3,20 +3,16 @@ package com.grihail.minepapers.client;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 
-import org.apache.logging.log4j.LogManager;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import com.grihail.minepapers.MinePapers;
-import com.grihail.minepapers.ModConfig;
-import com.grihail.minepapers.drawing.Drawing;
+import com.grihail.minepapers.client.DrawingSession.Stage;
 import com.grihail.minepapers.drawing.DrawingEditor;
 import com.grihail.minepapers.drawing.DrawingEditor.Group;
 import com.grihail.minepapers.drawing.DrawingEditor.Key;
@@ -37,7 +33,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 
-/** Редактор рисунка поверх картины (кисть с палитрой), во весь экран. Слева — инструменты, сверху — свойства инструмента или выделенных объектов и "Сохранить" / "Отмена", снизу — прозрачность картины под рисунком, зум, разрешение, отмена и повтор. Вся логика — в общем DrawingEditor, окно рисует (DrawingCanvas) и переводит ввод в координаты документа. Открывает его сервер (PacketDrawingOpened -> open); закрытие без сохранения снимает замок (PacketCloseDrawing), сохранение снимает его само (PacketSaveDrawing). */
+/** Редактор рисунка поверх картины (кисть с палитрой), во весь экран. Слева — инструменты, сверху — свойства инструмента или выделенных объектов и "Сохранить" / "Отмена", снизу — прозрачность картины под рисунком, зум, разрешение, отмена и повтор. Вся логика — в общих DrawingEditor (правка) и DrawingSession (загрузка, сохранение), окно рисует (DrawingCanvas, общие DrawingPicker и DrawingMenus) и переводит ввод в координаты документа. Открывает его сервер (PacketDrawingOpened -> open); закрытие без сохранения снимает замок (PacketCloseDrawing), сохранение снимает его само (PacketSaveDrawing). */
 public class GuiDrawing extends GuiScreen {
 
     /** Высота верхней и нижней панелей, шаг кнопок инструментов. */
@@ -46,29 +42,20 @@ public class GuiDrawing extends GuiScreen {
         ID_ITALIC = 8, ID_SAVE = 9, ID_CANCEL = 10, ID_OPACITY = 11, ID_FIT = 12, ID_PPB = 13, ID_UNDO = 14, ID_REDO = 15, ID_CLEAR = 16;
     /** Сколько держать левую кнопку на кнопке группы, чтобы открылось её меню, мс. */
     private static final long HOLD_MS = 300;
-    /** Текущий инструмент каждой группы — общий для всех открытий редактора за игру. */
-    private static final EnumMap<Group, Tool> lastGroupTools = new EnumMap<Group, Tool>(Group.class);
-    /** Ползунки размера и кегля — по квадрату: мелкие значения точнее. Позиции 0..CURVE. */
-    private static final int CURVE = 200;
-    /** Прозрачность картины под рисунком, % — общая для всех открытий редактора. */
-    private static int lastOpacity = 100;
-
-    private enum Stage { LOADING, FAILED, READY, SAVING }
 
     private static final ResourceLocation LOGO = new ResourceLocation(MinePapers.MODID, "textures/items/paint_brush.png");
 
     private final int entityId;
     private final PictureFrame tile;
-    private Stage stage = Stage.LOADING;
+    private final DrawingSession session;
+    /** Редактор документа (session.editor), когда он загружен. */
     private DrawingEditor editor;
     private final DrawingCanvas view = new DrawingCanvas();
     private boolean fitted;
-    /** Рисунок ушёл на сервер (он сам снимет замок) — при закрытии PacketCloseDrawing не нужен. Пишет и фоновый поток сохранения. */
-    private volatile boolean saved;
 
     private final DrawingWidgets.GroupButton[] groups = new DrawingWidgets.GroupButton[Group.values().length];
     /** Меню группы инструментов; держат кнопку группы (номер, -1 — нет) с момента holdStart; меню открыто удержанием (тогда отпускание над пунктом выбирает его). */
-    private DrawingWidgets.ToolFlyout flyout;
+    private DrawingMenus.ToolFlyout flyout;
     private int holdGroup = -1;
     private long holdStart;
     private boolean flyoutByHold;
@@ -94,7 +81,9 @@ public class GuiDrawing extends GuiScreen {
     /** Окно "Выйти без сохранения?" по центру экрана (null — закрыто): сохранить, не сохранять, остаться; рамка окна. */
     private GuiButton[] confirm;
     private int confirmX0, confirmY0, confirmX1, confirmY1;
-    private DrawingWidgets.ListPopup list;
+    private DrawingMenus.ListPopup list;
+    /** Поле поиска списка шрифтов (null — у списка его нет). */
+    private GuiTextField listSearch;
     /** Кнопка, открывшая всплывающее окно: повторный щелчок по ней его только закрывает. */
     private GuiButton popupOwner;
 
@@ -109,6 +98,7 @@ public class GuiDrawing extends GuiScreen {
     private GuiDrawing(int entityId, PictureFrame tile) {
         this.entityId = entityId;
         this.tile = tile;
+        this.session = new DrawingSession(entityId, tile);
     }
 
     /** Сервер разрешил рисовать на картине entityId. Клиентский поток. Картины на клиенте уже нет — сразу снимаем замок. */
@@ -124,71 +114,22 @@ public class GuiDrawing extends GuiScreen {
 
     // ===================================================================== Загрузка и сохранение
 
-    /** Документ: новый (размер по картине) или скачанный с сервера; пока качается — ждём следующего тика. */
-    /** Сколько тиков новый рисунок ждёт показанную картинку, чтобы взять её место. */
-    private static final int IMAGE_WAIT = 100;
-    private int waitTicks;
-
-    private void tryLoad() {
-        Drawing drawing;
-        if (!tile.hasDrawing()) {
-            // новый рисунок — размером и пропорциями видимой части показанной картинки (PictureMesh.drawingRect): там он и ляжет в мире. Картинка ещё грузится — ждём её (до IMAGE_WAIT тиков)
-            double[] r = PictureMesh.drawingRect(tile);
-            if (r == null && tile.getSourceKey() != null && !ModConfig.hides(tile.nsfw) && ++waitTicks < IMAGE_WAIT) return;
-            int[] s = newDocSize(r);
-            drawing = new Drawing(s[0], s[1]);
-        } else {
-            try {
-                byte[] data = ImageSync.loadDrawing(tile.getDrawingDocHex());
-                if (data == null) return;
-                drawing = Drawing.fromBytes(data);
-            } catch (IOException e) {
-                LogManager.getLogger(MinePapers.MODID).warn("Не удалось открыть рисунок картины", e);
-                stage = Stage.FAILED;
-                return;
-            }
-        }
-        editor = new DrawingEditor(drawing);
-        for (Tool t : lastGroupTools.values()) editor.setGroupTool(t);
-        editor.setBackgroundSampler((x, y) -> lastOpacity > 0 ? view.sampleBackground(tile, editor.drawing().width(), editor.drawing().height(), x, y) : 0);
-        stage = Stage.READY;
+    /** Документ загрузился (DrawingSession.tryLoad). */
+    private void loaded() {
+        editor = session.editor;
         initGui();
     }
 
-    /** Размер нового рисунка по его месту r {x0, y0, x1, y1} (null — место неизвестно: весь холст). */
-    private int[] newDocSize(double[] r) {
-        if (r == null) r = PictureMesh.canvasRect(tile);
-        double rw = r[2] - r[0], rh = r[3] - r[1];
-        return Drawing.docSize(rw, rh, Drawing.docPpb(rw, rh, tile.pixelsPerBlock));
+    /** "Сохранить" (DrawingSession.save): окно остаётся открытым. */
+    private void save() {
+        closePopups();
+        session.save(mc::addScheduledTask, () -> {});
     }
 
-    /** "Сохранить": без изменений — просто закрыть; пустой рисунок — снять его; иначе файл и запечённая картинка готовятся в фоне, окно закрывается, когда они ушли. */
+    /** "Сохранить" в окне выхода: окно закрывается, когда файлы ушли. */
     private void saveAndClose() {
-        if (stage != Stage.READY || !editor.isChanged()) {
-            close();
-            return;
-        }
-        final Drawing drawing = editor.finish();
-        if (drawing.isEmpty()) {
-            if (tile.hasDrawing()) {
-                ImageSync.saveDrawing(entityId, null, null);
-                saved = true;
-            }
-            close();
-            return;
-        }
-        stage = Stage.SAVING;
         closePopups();
-        Thread thread = new Thread(() -> {
-            try {
-                ImageSync.saveDrawing(entityId, drawing.toBytes(), drawing.bake());
-                saved = true;
-            } finally {
-                mc.addScheduledTask(this::close);
-            }
-        }, "MinePapers drawing save");
-        thread.setDaemon(true);
-        thread.start();
+        session.save(mc::addScheduledTask, this::close);
     }
 
     private void close() {
@@ -199,19 +140,19 @@ public class GuiDrawing extends GuiScreen {
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
         view.dispose();
-        if (!saved) MinePapers.network.sendToServer(new PacketCloseDrawing(entityId));
+        MinePapers.network.sendToServer(new PacketCloseDrawing(entityId));
     }
 
     @Override
     public void updateScreen() {
         Entity entity = mc.world != null ? mc.world.getEntityByID(entityId) : null;
-        if (!(entity instanceof EntityPicture) && stage != Stage.SAVING) {
+        if (!(entity instanceof EntityPicture) && session.stage != Stage.SAVING) {
             close();
             return;
         }
-        if (stage == Stage.LOADING) tryLoad();
+        if (session.tryLoad(view)) loaded();
         if (picker != null) picker.updateCursor();
-        if (list != null) list.updateCursor();
+        if (listSearch != null) listSearch.updateCursorCounter();
         if (angle != null) angle.updateCursorCounter();
     }
 
@@ -234,7 +175,7 @@ public class GuiDrawing extends GuiScreen {
         String clearText = I18n.format("minepapers.drawing.clear");
         int clearW = Math.max(54, fontRenderer.getStringWidth(clearText) + 10);
         clear = addButton(new GuiButton(ID_CLEAR, save.x - 2 - clearW, 2, clearW, 20, clearText));
-        if (stage != Stage.READY && stage != Stage.SAVING) {
+        if (session.stage != Stage.READY && session.stage != Stage.SAVING) {
             save.visible = false;
             clear.visible = false;
             view.setArea(0, TOP, width, height - BOTTOM);
@@ -249,16 +190,16 @@ public class GuiDrawing extends GuiScreen {
         view.setArea(left, TOP, width, height - BOTTOM);
 
         int by = height - BOTTOM + 2, x = left;
-        opacity = addButton(new GuiWidgets.Slider(ID_OPACITY, x, by, 110, 0, 100, (v, d) -> v + d * 5, lastOpacity,
-            v -> I18n.format("minepapers.drawing.opacity.label", v), v -> lastOpacity = v));
+        opacity = addButton(new GuiWidgets.Slider(ID_OPACITY, x, by, 110, 0, 100, (v, d) -> v + d * 5, DrawingSession.lastOpacity,
+            v -> I18n.format("minepapers.drawing.opacity.label", v), v -> DrawingSession.lastOpacity = v));
         x += 114;
-        fit = addButton(new DrawingWidgets.IconToggle(ID_FIT, x, by, DrawingWidgets.ICON_FIT, 1));
+        fit = addButton(new DrawingWidgets.IconToggle(ID_FIT, x, by, DrawingPaint.ICON_FIT, 1));
         zoomX = x + 24;
         x += 24 + 34;
         ppb = addButton(new GuiWidgets.Small(ID_PPB, x, by, 84, 20, "", -1));
         x += 88;
-        undo = addButton(new DrawingWidgets.IconToggle(ID_UNDO, x, by, DrawingWidgets.ICON_UNDO, 1));
-        redo = addButton(new DrawingWidgets.IconToggle(ID_REDO, x + 22, by, DrawingWidgets.ICON_REDO, 1));
+        undo = addButton(new DrawingWidgets.IconToggle(ID_UNDO, x, by, DrawingPaint.ICON_UNDO, 1));
+        redo = addButton(new DrawingWidgets.IconToggle(ID_REDO, x + 22, by, DrawingPaint.ICON_REDO, 1));
 
         if (!fitted) {
             view.fit(editor.drawing().width(), editor.drawing().height());
@@ -318,8 +259,8 @@ public class GuiDrawing extends GuiScreen {
             fontSize = top(curveSlider(ID_FONT_SIZE, x, y, 82, Shape.MIN_FONT_SIZE, Shape.MAX_FONT_SIZE, "minepapers.drawing.fontSize.label",
                 () -> editor.fontSize(), v -> editor.setFontSize((float) v)));
             x += 84;
-            bold = top(new DrawingWidgets.IconToggle(ID_BOLD, x, y, DrawingWidgets.ICON_BOLD, 1));
-            italic = top(new DrawingWidgets.IconToggle(ID_ITALIC, x + 22, y, DrawingWidgets.ICON_ITALIC, 1));
+            bold = top(new DrawingWidgets.IconToggle(ID_BOLD, x, y, DrawingPaint.ICON_BOLD, 1));
+            italic = top(new DrawingWidgets.IconToggle(ID_ITALIC, x + 22, y, DrawingPaint.ICON_ITALIC, 1));
             x += 44;
         }
         if (props.contains(Prop.ANGLE)) {
@@ -347,40 +288,20 @@ public class GuiDrawing extends GuiScreen {
         final DoubleSupplier get;
 
         CurveSlider(int id, int x, int y, int w, float min, float max, String labelKey, DoubleSupplier get, DoubleConsumer set) {
-            super(id, x, y, w, 0, CURVE, (p, d) -> step(p, d, min, max), pos(get.getAsDouble(), min, max),
-                p -> I18n.format(labelKey, number(p == pos(get.getAsDouble(), min, max) ? get.getAsDouble() : value(p, min, max))),
-                p -> set.accept(value(p, min, max)));
+            super(id, x, y, w, 0, DrawingSession.CURVE, (p, d) -> DrawingSession.curveStep(p, d, min, max),
+                DrawingSession.curvePos(get.getAsDouble(), min, max),
+                p -> I18n.format(labelKey, DrawingSession.number(p == DrawingSession.curvePos(get.getAsDouble(), min, max) ? get.getAsDouble()
+                    : DrawingSession.curveValue(p, min, max))),
+                p -> set.accept(DrawingSession.curveValue(p, min, max)));
             this.min = min;
             this.max = max;
             this.get = get;
         }
 
-        /** Значение позиции: целое, меньше единицы — с шагом 0.5 (толщина 0 — объект без контура). */
-        static double value(int p, float min, float max) {
-            double t = p / (double) CURVE, v = min + (max - min) * t * t;
-            return v < 1 ? Math.round(v * 2) / 2.0 : Math.round(v);
-        }
-
-        /** Колёсико: на единицу (у больших значений — на десятую часть), но не меньше одной позиции. */
-        static int step(int p, int dir, float min, float max) {
-            double v = value(p, min, max);
-            int next = pos(v + dir * Math.max(1, v * 0.1), min, max);
-            return next == p ? p + dir : next;
-        }
-
-        static int pos(double v, float min, float max) {
-            double t = Math.sqrt(Math.max(0, Math.min(1, (v - min) / (max - min))));
-            return (int) Math.round(t * CURVE);
-        }
-
         /** Показать значение редактора (не во время перетаскивания). */
         void sync() {
-            if (!isDragging()) setInt(pos(get.getAsDouble(), min, max));
+            if (!isDragging()) setInt(DrawingSession.curvePos(get.getAsDouble(), min, max));
         }
-    }
-
-    private static String number(double v) {
-        return Math.abs(v - Math.round(v)) < 0.05 ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%.1f", v);
     }
 
     /** Кнопки и подписи — по состоянию редактора (каждый кадр). */
@@ -390,8 +311,8 @@ public class GuiDrawing extends GuiScreen {
         for (DrawingWidgets.GroupButton g : groups) {
             g.shown = editor.groupTool(g.group);
             g.checked = tool.group() == g.group;
-            lastGroupTools.put(g.group, g.shown);
         }
+        session.rememberTools();
         if (color != null) color.color = editor.color();
         if (fill != null) {
             fill.color = editor.fill();
@@ -402,40 +323,29 @@ public class GuiDrawing extends GuiScreen {
         if (tolerance != null && !tolerance.isDragging()) tolerance.setInt(editor.tolerance());
         if (font != null) font.displayString = fontRenderer.trimStringToWidth(editor.font(), font.width - 8);
         if (angle != null && !angle.isFocused()) {
-            String a = number(editor.angle());
+            String a = DrawingSession.number(editor.angle());
             if (!a.equals(angle.getText())) angle.setText(a);
         }
         if (bold != null) bold.checked = editor.bold();
         if (italic != null) italic.checked = editor.italic();
-        opacity.visible = DrawingCanvas.shownVariant(tile) != null;
-        ppb.displayString = I18n.format("minepapers.drawing.ppb.label", currentPpb());
+        opacity.visible = DrawingView.shownVariant(tile) != null;
+        ppb.displayString = I18n.format("minepapers.drawing.ppb.label", session.currentPpb());
         undo.enabled = editor.canUndo();
         redo.enabled = editor.canRedo();
         if (picker != null) picker.sync(picker.fill ? editor.fill() : editor.color());
         editor.setPickTolerance(4 / view.zoom);
     }
 
-    /** Место документа на холсте в блоках {ширина, высота} (видимая часть картинки); неизвестно — весь холст. */
-    private double[] docBlocks() {
-        double[] r = PictureMesh.drawingRect(tile);
-        if (r == null) r = PictureMesh.canvasRect(tile);
-        return new double[] { r[2] - r[0], r[3] - r[1] };
-    }
-
-    private int currentPpb() {
-        return Math.max(1, (int) Math.round(editor.drawing().width() / docBlocks()[0]));
-    }
-
     // ===================================================================== Кнопки и всплывающие окна
 
     @Override
     protected void actionPerformed(GuiButton b) {
-        if (stage == Stage.SAVING) return;
+        if (session.stage == Stage.SAVING) return;
         if (b.id == ID_CANCEL) {
             cancel();
             return;
         }
-        if (stage != Stage.READY) return;
+        if (session.stage != Stage.READY) return;
         if (b.id >= ID_TOOL && b.id < ID_TOOL + groups.length) {
             // щелчок — текущий инструмент группы; удержание откроет меню группы (drawScreen)
             int i = b.id - ID_TOOL;
@@ -443,11 +353,10 @@ public class GuiDrawing extends GuiScreen {
             holdGroup = groups[i].group.tools.size() > 1 ? i : -1;
             holdStart = Minecraft.getSystemTime();
         } else if (b.id == ID_SAVE) {
-            saveAndClose();
+            save();
         } else if (b.id == ID_CLEAR) {
             closePopups();
-            int[] s = newDocSize(PictureMesh.drawingRect(tile));
-            editor.clear(s[0], s[1]);
+            int[] s = session.clear();
             view.fit(s[0], s[1]);
         } else if (b.id == ID_COLOR || b.id == ID_FILL) {
             boolean isFill = b.id == ID_FILL;
@@ -459,9 +368,9 @@ public class GuiDrawing extends GuiScreen {
             popupOwner = b;
         } else if (b.id == ID_FONT) {
             List<String> families = Shape.fontFamilies();
-            int rows = (height - TOP - 8) / DrawingWidgets.ListPopup.ROW;
-            list = new DrawingWidgets.ListPopup(b.x, TOP, Math.max(b.width, 150), rows - 1, families, indexOfFont(families, editor.font()), true,
-                i -> editor.setFont(families.get(i)));
+            int rows = (height - TOP - 8) / DrawingMenus.ListPopup.ROW;
+            openList(new DrawingMenus.ListPopup(b.x, TOP, Math.max(b.width, 150), rows - 1, families,
+                DrawingSession.indexOfFont(families, editor.font()), true, i -> editor.setFont(families.get(i))));
             popupOwner = b;
         } else if (b.id == ID_BOLD) {
             editor.setBold(!editor.bold());
@@ -471,20 +380,16 @@ public class GuiDrawing extends GuiScreen {
         } else if (b.id == ID_FIT) {
             view.fit(editor.drawing().width(), editor.drawing().height());
         } else if (b.id == ID_PPB) {
-            final double[] blocks = docBlocks();
-            final int[] choices = Drawing.ppbChoices(blocks[0], blocks[1]);
+            final int[] choices = session.ppbChoices();
             List<String> names = new ArrayList<String>();
             int current = -1;
             for (int i = 0; i < choices.length; i++) {
-                int[] s = Drawing.docSize(blocks[0], blocks[1], choices[i]);
+                int[] s = session.docSizeAt(choices[i]);
                 names.add(I18n.format("minepapers.drawing.ppb.label", choices[i]) + "  " + I18n.format("minepapers.drawing.docSize", s[0], s[1]));
-                if (choices[i] == currentPpb()) current = i;
+                if (choices[i] == session.currentPpb()) current = i;
             }
-            int w = 180, top = b.y - 2 - (choices.length * DrawingWidgets.ListPopup.ROW + 4);
-            list = new DrawingWidgets.ListPopup(b.x, top, w, choices.length, names, current, false, i -> {
-                int[] s = Drawing.docSize(blocks[0], blocks[1], choices[i]);
-                editor.setResolution(s[0], s[1]);
-            });
+            int w = 180, top = b.y - 2 - (choices.length * DrawingMenus.ListPopup.ROW + 4);
+            openList(new DrawingMenus.ListPopup(b.x, top, w, choices.length, names, current, false, i -> session.setPpb(choices[i])));
             popupOwner = b;
         } else if (b.id == ID_UNDO) {
             editor.undo();
@@ -493,9 +398,21 @@ public class GuiDrawing extends GuiScreen {
         }
     }
 
+    /** Список (шрифты, пиксели на блок); у списка с поиском — поле поиска в фокусе. */
+    private void openList(DrawingMenus.ListPopup popup) {
+        list = popup;
+        listSearch = null;
+        if (popup.search) {
+            listSearch = new GuiTextField(0, fontRenderer, popup.x + DrawingMenus.ListPopup.SEARCH_X, popup.y + DrawingMenus.ListPopup.SEARCH_Y,
+                popup.width - 6, DrawingMenus.ListPopup.SEARCH_H);
+            listSearch.setFocused(true);
+            listSearch.setMaxStringLength(64);
+        }
+    }
+
     /** "Отмена" и Esc: выйти без сохранения; есть несохранённые изменения — сначала спросить. */
     private void cancel() {
-        if (stage == Stage.READY && editor.isChanged()) openConfirm();
+        if (session.hasChanges()) openConfirm();
         else close();
     }
 
@@ -533,14 +450,10 @@ public class GuiDrawing extends GuiScreen {
         return confirm != null && mx >= confirmX0 && my >= confirmY0 && mx < confirmX1 && my < confirmY1;
     }
 
-    private static int indexOfFont(List<String> families, String name) {
-        for (int i = 0; i < families.size(); i++) if (families.get(i).equalsIgnoreCase(name)) return i;
-        return -1;
-    }
-
     private void closePopups() {
         picker = null;
         list = null;
+        listSearch = null;
         flyout = null;
         popupOwner = null;
     }
@@ -549,7 +462,7 @@ public class GuiDrawing extends GuiScreen {
     private void openFlyout(int i, boolean byHold) {
         closePopups();
         DrawingWidgets.GroupButton g = groups[i];
-        flyout = new DrawingWidgets.ToolFlyout(g.group, g.x + g.width + 2, g.y, height, fontRenderer);
+        flyout = new DrawingMenus.ToolFlyout(g.group, g.x + g.width + 2, g.y, height, DrawingWidgets.PAINT, t -> I18n.format(DrawingMenus.toolKey(t)));
         flyoutByHold = byHold;
         popupOwner = g;
         holdGroup = -1;
@@ -596,7 +509,7 @@ public class GuiDrawing extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mx, int my, int button) throws IOException {
-        if (stage != Stage.READY) {
+        if (session.stage != Stage.READY) {
             super.mouseClicked(mx, my, button);
             return;
         }
@@ -628,7 +541,8 @@ public class GuiDrawing extends GuiScreen {
         if (picker != null || list != null || flyout != null) {
             if (picker != null && picker.mouseClicked(mx, my, button)) return;
             if (list != null && list.contains(mx, my)) {
-                if (list.click(mx, my, button)) closePopups();
+                if (listSearch != null) listSearch.mouseClicked(mx, my, button);
+                if (button == 0 && list.click(mx, my)) closePopups();
                 return;
             }
             GuiButton owner = popupOwner;
@@ -672,7 +586,7 @@ public class GuiDrawing extends GuiScreen {
     protected void mouseClickMove(int mx, int my, int button, long time) {
         double x = eventX(), y = eventY();
         if (picker != null) picker.mouseDragged(x, y);
-        if (list != null) list.mouseDragged(my);
+        if (list != null) list.drag(y);
         if (panButton >= 0) {
             view.pan(x - panX, y - panY);
             panX = x;
@@ -698,7 +612,7 @@ public class GuiDrawing extends GuiScreen {
             }
         }
         if (picker != null) picker.mouseReleased();
-        if (list != null) list.mouseReleased();
+        if (list != null) list.release();
         if (state == panButton) panButton = -1;
         if (canvasDown && state == 0) {
             canvasDown = false;
@@ -710,7 +624,7 @@ public class GuiDrawing extends GuiScreen {
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel == 0 || stage != Stage.READY || confirm != null) return;
+        if (wheel == 0 || session.stage != Stage.READY || confirm != null) return;
         int dir = wheel > 0 ? 1 : -1;
         int mx = Mouse.getEventX() * width / mc.displayWidth, my = height - Mouse.getEventY() * height / mc.displayHeight - 1;
         if (list != null && list.contains(mx, my)) {
@@ -723,7 +637,7 @@ public class GuiDrawing extends GuiScreen {
             ((GuiWidgets.Slider) b).scroll(dir);
         } else if (b != null && b == font) {
             List<String> families = Shape.fontFamilies();
-            int i = indexOfFont(families, editor.font());
+            int i = DrawingSession.indexOfFont(families, editor.font());
             editor.setFont(families.get(Math.floorMod(i - dir, families.size())));
         } else if (angle != null && mx >= angle.x && mx < angle.x + angle.width && my >= angle.y - 4 && my < angle.y + 16) {
             editor.setAngle(Math.round(editor.angle()) + dir * (isShiftKeyDown() ? DrawingEditor.ROTATE_SNAP : 1));
@@ -736,8 +650,8 @@ public class GuiDrawing extends GuiScreen {
 
     @Override
     protected void keyTyped(char c, int code) throws IOException {
-        if (stage != Stage.READY) {
-            if (code == Keyboard.KEY_ESCAPE && stage != Stage.SAVING) close();
+        if (session.stage != Stage.READY) {
+            if (code == Keyboard.KEY_ESCAPE && session.stage != Stage.SAVING) close();
             return;
         }
         if (confirm != null) {
@@ -755,8 +669,14 @@ public class GuiDrawing extends GuiScreen {
             return;
         }
         // список шрифтов с поиском: ввод — в поле поиска, Enter — первый найденный
-        if (list != null && list.keyTyped(c, code)) {
-            if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) closePopups();
+        if (list != null && listSearch != null) {
+            if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) {
+                list.pickFirst();
+                closePopups();
+                return;
+            }
+            listSearch.textboxKeyTyped(c, code);
+            list.filter(listSearch.getText());
             return;
         }
         if (angle != null && angle.isFocused()) {
@@ -799,13 +719,12 @@ public class GuiDrawing extends GuiScreen {
 
     /** Ctrl+0 — вписать, Ctrl+плюс и Ctrl+минус — зум к центру холста. */
     private boolean zoomKey(int code) {
-        double cx = (view.x0 + view.x1) / 2.0, cy = (view.y0 + view.y1) / 2.0;
         if (code == Keyboard.KEY_0 || code == Keyboard.KEY_NUMPAD0) {
             view.fit(editor.drawing().width(), editor.drawing().height());
         } else if (code == Keyboard.KEY_EQUALS || code == Keyboard.KEY_ADD) {
-            view.zoomAt(cx, cy, 1.25);
+            view.zoomCenter(true);
         } else if (code == Keyboard.KEY_MINUS || code == Keyboard.KEY_SUBTRACT) {
-            view.zoomAt(cx, cy, 0.8);
+            view.zoomCenter(false);
         } else {
             return false;
         }
@@ -846,67 +765,70 @@ public class GuiDrawing extends GuiScreen {
             || flyout != null && flyout.contains(mouseX, mouseY) || confirm != null;
         if (holdGroup >= 0) {
             if (!Mouse.isButtonDown(0)) holdGroup = -1;
-            else if (Minecraft.getSystemTime() - holdStart >= HOLD_MS && stage == Stage.READY) openFlyout(holdGroup, true);
+            else if (Minecraft.getSystemTime() - holdStart >= HOLD_MS && session.stage == Stage.READY) openFlyout(holdGroup, true);
         }
-        if (stage == Stage.READY || stage == Stage.SAVING) {
-            if (stage == Stage.READY) syncWidgets();
+        if (session.stage == Stage.READY || session.stage == Stage.SAVING) {
+            if (session.stage == Stage.READY) syncWidgets();
             boolean in = view.contains(mx, my) && !overPopup && buttonAt(mouseX, mouseY) == null;
             if (!canvasDown) editor.move(in ? view.docX(mx) : Double.NaN, in ? view.docY(my) : Double.NaN, mods());
-            view.draw(editor, tile, lastOpacity / 100f, mx, my, in && panButton < 0 && stage == Stage.READY);
+            view.draw(editor, tile, DrawingSession.lastOpacity / 100f, mx, my, in && panButton < 0 && session.stage == Stage.READY);
         }
         // панели
-        drawRect(0, 0, width, TOP, DrawingWidgets.BAR);
-        drawRect(0, TOP - 1, width, TOP, DrawingWidgets.BAR_EDGE);
-        drawRect(0, height - BOTTOM, width, height, DrawingWidgets.BAR);
-        drawRect(0, height - BOTTOM, width, height - BOTTOM + 1, DrawingWidgets.BAR_EDGE);
-        if (stage == Stage.READY || stage == Stage.SAVING) {
-            drawRect(0, TOP, left - 1, height - BOTTOM, DrawingWidgets.BAR);
-            drawRect(left - 1, TOP, left, height - BOTTOM, DrawingWidgets.BAR_EDGE);
+        drawRect(0, 0, width, TOP, DrawingPaint.BAR);
+        drawRect(0, TOP - 1, width, TOP, DrawingPaint.BAR_EDGE);
+        drawRect(0, height - BOTTOM, width, height, DrawingPaint.BAR);
+        drawRect(0, height - BOTTOM, width, height - BOTTOM + 1, DrawingPaint.BAR_EDGE);
+        if (session.stage == Stage.READY || session.stage == Stage.SAVING) {
+            drawRect(0, TOP, left - 1, height - BOTTOM, DrawingPaint.BAR);
+            drawRect(left - 1, TOP, left, height - BOTTOM, DrawingPaint.BAR_EDGE);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
 
-        if (stage == Stage.READY || stage == Stage.SAVING) {
+        if (session.stage == Stage.READY || session.stage == Stage.SAVING) {
             // кисть с палитрой — значок в углу над колонкой инструментов
             mc.getTextureManager().bindTexture(LOGO);
             GlStateManager.color(1f, 1f, 1f, 1f);
             GlStateManager.enableBlend();
             drawModalRectWithCustomSizedTexture((left - 16) / 2, 4, 0, 0, 16, 16, 16, 16);
             if (angle != null) {
-                fontRenderer.drawStringWithShadow(I18n.format("minepapers.drawing.angle"), angleLabelX, 8, DrawingWidgets.TEXT);
+                fontRenderer.drawStringWithShadow(I18n.format("minepapers.drawing.angle"), angleLabelX, 8, DrawingPaint.TEXT);
                 angle.drawTextBox();
             }
-            fontRenderer.drawStringWithShadow(Math.round(view.zoom * 100 * scaleFactor()) + "%", zoomX, height - BOTTOM + 8, DrawingWidgets.TEXT);
+            fontRenderer.drawStringWithShadow(Math.round(view.zoom * 100 * scaleFactor()) + "%", zoomX, height - BOTTOM + 8, DrawingPaint.TEXT);
             String doc = I18n.format("minepapers.drawing.docSize", editor.drawing().width(), editor.drawing().height());
             int dx = width - 4 - fontRenderer.getStringWidth(doc);
-            if (dx > redo.x + 24) fontRenderer.drawStringWithShadow(doc, dx, height - BOTTOM + 8, DrawingWidgets.HINT);
-            String missing = stage == Stage.READY ? editor.missingFont() : null;
+            if (dx > redo.x + 24) fontRenderer.drawStringWithShadow(doc, dx, height - BOTTOM + 8, DrawingPaint.HINT);
+            String missing = session.stage == Stage.READY ? editor.missingFont() : null;
             if (missing != null) {
                 String note = fontRenderer.trimStringToWidth(I18n.format("minepapers.drawing.fontMissing", missing), clear.x - 4 - noteX);
-                fontRenderer.drawStringWithShadow(note, noteX, 8, DrawingWidgets.ERROR);
+                fontRenderer.drawStringWithShadow(note, noteX, 8, DrawingPaint.ERROR);
             }
         }
-        String status = stage == Stage.LOADING ? "minepapers.drawing.loading" : stage == Stage.FAILED ? "minepapers.drawing.loadFailed"
-            : stage == Stage.SAVING ? "minepapers.drawing.saving" : null;
+        String status = session.stage == Stage.LOADING ? "minepapers.drawing.loading" : session.stage == Stage.FAILED ? "minepapers.drawing.loadFailed"
+            : session.stage == Stage.SAVING ? "minepapers.drawing.saving" : null;
         if (status != null) {
             int cx = (view.x0 + view.x1) / 2, cy = (view.y0 + view.y1) / 2;
             String text = I18n.format(status);
             int tw = fontRenderer.getStringWidth(text);
             drawRect(cx - tw / 2 - 6, cy - 10, cx + tw / 2 + 6, cy + 10, 0xC0000000);
-            drawCenteredString(fontRenderer, text, cx, cy - 4, stage == Stage.FAILED ? DrawingWidgets.ERROR : DrawingWidgets.TEXT);
+            drawCenteredString(fontRenderer, text, cx, cy - 4, session.stage == Stage.FAILED ? DrawingPaint.ERROR : DrawingPaint.TEXT);
         }
 
         if (picker != null) picker.draw(mc, mouseX, mouseY);
-        if (list != null) list.draw(mc, mouseX, mouseY);
-        if (flyout != null && editor != null) flyout.draw(mc, mouseX, mouseY, editor.tool());
+        if (list != null) {
+            list.paint(DrawingWidgets.PAINT, mouseX, mouseY);
+            if (listSearch != null) listSearch.drawTextBox();
+        }
+        if (flyout != null && editor != null) flyout.paint(DrawingWidgets.PAINT, mouseX, mouseY, editor.tool());
         if (confirm != null) {
             // холст притемнён, плашка непрозрачная: под ней ничего не мешает читать
             drawRect(view.x0, view.y0, view.x1, view.y1, 0x8A000000);
             drawRect(confirmX0 - 1, confirmY0 - 1, confirmX1 + 1, confirmY1 + 1, 0xFF000000);
             drawRect(confirmX0, confirmY0, confirmX1, confirmY1, 0xF0202020);
-            drawCenteredString(fontRenderer, I18n.format("minepapers.drawing.exit.title"), width / 2, confirmY0 + 7, DrawingWidgets.TEXT);
+            drawCenteredString(fontRenderer, I18n.format("minepapers.drawing.exit.title"), width / 2, confirmY0 + 7, DrawingPaint.TEXT);
             for (GuiButton b : confirm) b.drawButton(mc, mouseX, mouseY, partialTicks);
         }
-        if (stage == Stage.READY && picker == null && list == null && flyout == null && confirm == null && !canvasDown && panButton < 0) drawTooltips(mouseX, mouseY);
+        if (session.stage == Stage.READY && picker == null && list == null && flyout == null && confirm == null && !canvasDown && panButton < 0) drawTooltips(mouseX, mouseY);
     }
 
     /** Масштаб интерфейса: зум в процентах — пиксели экрана на пиксель документа. */
@@ -921,7 +843,7 @@ public class GuiDrawing extends GuiScreen {
         String key = "minepapers.drawing.";
         if (b.id >= ID_TOOL && b.id < ID_TOOL + groups.length) {
             Tool t = groups[b.id - ID_TOOL].shown;
-            String name = key + "tool." + t.name().toLowerCase(Locale.ROOT);
+            String name = DrawingMenus.toolKey(t);
             tooltip(mx, my, I18n.format(name) + " (" + t.hotkey().name() + ")", I18n.format(name + ".tip"));
             return;
         }

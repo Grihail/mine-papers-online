@@ -5,17 +5,22 @@ import java.util.function.Function;
 
 import com.grihail.minepapers.MinePapers;
 import com.grihail.minepapers.Platform;
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.item.ItemPictureFrame;
 import com.grihail.minepapers.item.RecipePictureFrame;
 import com.grihail.minepapers.network.ModPacket;
 import com.grihail.minepapers.network.PacketBreakPicture;
+import com.grihail.minepapers.network.PacketCloseDrawing;
+import com.grihail.minepapers.network.PacketDrawingOpened;
 import com.grihail.minepapers.network.PacketFileChunk;
 import com.grihail.minepapers.network.PacketHashes;
 import com.grihail.minepapers.network.PacketOfferFiles;
+import com.grihail.minepapers.network.PacketOpenDrawing;
 import com.grihail.minepapers.network.PacketOpenFrame;
 import com.grihail.minepapers.network.PacketPasteMaterials;
 import com.grihail.minepapers.network.PacketReload;
 import com.grihail.minepapers.network.PacketReloadRequest;
+import com.grihail.minepapers.network.PacketSaveDrawing;
 import com.grihail.minepapers.network.PacketSaveFrame;
 import com.grihail.minepapers.picture.ContainerPictureFrame;
 import com.grihail.minepapers.picture.EntityPicture;
@@ -68,6 +73,7 @@ public final class MinePapersForge implements Platform {
     private static final RegistryObject<DataComponentType<CompoundTag>> FRAME_SETTINGS =
         COMPONENTS.register(MinePapers.FRAME_SETTINGS_ID, MinePapers::makeFrameSettings);
     private static final RegistryObject<ItemPictureFrame> FRAME = ITEMS.register(MinePapers.FRAME_ID, MinePapers::makeFrame);
+    private static final RegistryObject<ItemPaintBrush> PAINT_BRUSH = ITEMS.register(MinePapers.PAINT_BRUSH_ID, MinePapers::makePaintBrush);
     private static final RegistryObject<EntityType<EntityPicture>> PICTURE = ENTITIES.register(MinePapers.PICTURE_ID, MinePapers::makePicture);
     private static final RegistryObject<RecipeSerializer<RecipePictureFrame>> FRAME_COPY =
         RECIPES.register(MinePapers.FRAME_COPY_ID, MinePapers::makeFrameCopy);
@@ -82,6 +88,7 @@ public final class MinePapersForge implements Platform {
         MinePapers.init(FMLPaths.CONFIGDIR.get(), context.getContainer().getModInfo().getVersion().toString(), this);
         MinePapers.FRAME_SETTINGS = FRAME_SETTINGS;
         MinePapers.FRAME = FRAME;
+        MinePapers.PAINT_BRUSH = PAINT_BRUSH;
         MinePapers.PICTURE = PICTURE;
         MinePapers.FRAME_COPY = FRAME_COPY;
         MinePapers.FRAME_MENU = FRAME_MENU;
@@ -103,9 +110,10 @@ public final class MinePapersForge implements Platform {
         if (FMLEnvironment.dist == Dist.CLIENT) MinePapersForgeClient.init(modBus);
     }
 
-    /** Рядом с ванильными картинами и рамками — во вкладке "Функциональные блоки". */
+    /** Рамка — рядом с ванильными картинами и рамками, во вкладке "Функциональные блоки"; кисть — в "Инструментах". */
     private static void fillCreativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(FRAME);
+        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) event.accept(PAINT_BRUSH);
     }
 
     private static void registerPackets() {
@@ -127,6 +135,12 @@ public final class MinePapersForge implements Platform {
         CHANNEL.messageBuilder(PacketReload.class, NetworkDirection.PLAY_TO_CLIENT)
             .encoder(PacketReload::write).decoder(PacketReload::read)
             .consumerMainThread((msg, ctx) -> MinePapers.proxy.onReload(msg.key(), msg.entity())).add();
+        toServer(PacketOpenDrawing.class, PacketOpenDrawing::read, PacketOpenDrawing::apply);
+        toServer(PacketSaveDrawing.class, PacketSaveDrawing::read, PacketSaveDrawing::apply);
+        toServer(PacketCloseDrawing.class, PacketCloseDrawing::read, PacketCloseDrawing::apply);
+        CHANNEL.messageBuilder(PacketDrawingOpened.class, NetworkDirection.PLAY_TO_CLIENT)
+            .encoder(PacketDrawingOpened::write).decoder(PacketDrawingOpened::read)
+            .consumerMainThread((msg, ctx) -> MinePapers.proxy.onDrawingOpened(msg.entityId(), msg.maxImageMb())).add();
         CHANNEL.build();
     }
 

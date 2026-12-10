@@ -5,8 +5,11 @@ import java.util.UUID;
 
 import com.grihail.minepapers.MinePapers;
 import com.grihail.minepapers.client.PictureManager;
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.item.ItemPictureFrame;
+import com.grihail.minepapers.network.ModPacket;
 import com.grihail.minepapers.network.PacketBreakPicture;
+import com.grihail.minepapers.network.PacketOpenDrawing;
 import com.grihail.minepapers.network.PacketOpenFrame;
 
 import net.minecraft.core.BlockPos;
@@ -378,18 +381,23 @@ public class EntityPicture extends Entity {
     //? if >=26.1 {
     /*@Override
     public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
-        // Окно с инвентарём открывает сервер, см. PacketOpenFrame.
-        if (level().isClientSide()) MinePapers.platform.sendToServer(new PacketOpenFrame(getId()));
+        // Окно с инвентарём открывает сервер, см. PacketOpenFrame; с кистью в любой руке — редактор рисунка (его тоже разрешает сервер, PacketOpenDrawing).
+        if (level().isClientSide()) MinePapers.platform.sendToServer(open(player));
         return InteractionResult.SUCCESS;
     }
     *///?} else {
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        // Окно с инвентарём открывает сервер, см. PacketOpenFrame.
-        if (level().isClientSide()) MinePapers.platform.sendToServer(new PacketOpenFrame(getId()));
+        // Окно с инвентарём открывает сервер, см. PacketOpenFrame; с кистью в любой руке — редактор рисунка (его тоже разрешает сервер, PacketOpenDrawing).
+        if (level().isClientSide()) MinePapers.platform.sendToServer(open(player));
         return InteractionResult.sidedSuccess(level().isClientSide());
     }
     //?}
+
+    /** Пакет клика по картине: окно настроек или, с кистью в руке, редактор рисунка. */
+    private ModPacket open(Player player) {
+        return ItemPaintBrush.isHeld(player) ? new PacketOpenDrawing(getId()) : new PacketOpenFrame(getId());
+    }
 
     /** Удар игрока. В выживании картину "копают" (см. client.PictureControls), поэтому удар ничего не делает; в творческом режиме ломается сразу, как блок. */
     @Override

@@ -34,7 +34,7 @@ A folder becomes a **slideshow**, in random order or alphabetically, and every p
 - **Style:** sharp pixels, color count, dithering, pixels per block, and a vanilla map palette for a map-art look.
 - **Puzzle:** pictures with the same group number on one wall become one big picture, like a triptych. Each shows its own part, and the settings stay in sync.
 
-## Drawing (1.12.2)
+## Drawing
 
 Craft a **paint brush and palette** (stick, feather, any planks, red, yellow and blue dye) and right-click a picture to draw over it. Pencil, brush, eraser, fill, eyedropper, lines, arrows, rectangles, ellipses and text. Shapes and text stay editable and can be rotated. Selections work like in Photoshop. Every player sees the drawing.
 
@@ -70,7 +70,7 @@ Fabric needs Fabric API. Languages: English, Russian, Japanese, Chinese.
 | `disassembleSigned` | `false` | Allow taking signed pictures apart in crafting. |
 | `disassembleLocked` | `false` | Allow taking locked pictures apart in crafting. |
 | `maxImageMb` | `16` | The heaviest picture that can be uploaded to the server, in MB (1 to 256). A heavier GIF loses its animation. |
-| `exclusiveDrawing` | `false` | Only one player at a time can draw on a picture with the paint brush (1.12.2). |
+| `exclusiveDrawing` | `false` | Only one player at a time can draw on a picture with the paint brush. |
 
 ## Building
 

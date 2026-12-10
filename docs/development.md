@@ -147,7 +147,9 @@ Package `com.grihail.minepapers`. Only things that do not depend on the game ver
 | `picture/PictureLights.java` | Light blocks of a glowing picture: which cells are taken and their update. The version places the blocks. |
 | `picture/BreakTimer.java` | Server check that the player broke the picture long enough. |
 | `picture/MapTag.java` | An in-memory settings tag, to compare settings without version classes. |
-| `drawing/` | The drawing over a picture (paint brush, 1.12.2): the document (a stack of vector shapes and raster layers in creation order), its file format (`MPD2`, the old `MPD1` is read) and baking into an image, raster tools, undo history and the editor state without widgets (`DrawingEditor`). Shapes can be rotated; text can have runs of different style; the selection is a pixel mask (`Selection`: rect, ellipse, lasso, polygonal lasso) that also captures shapes. In the world the drawing is stretched onto the visible part of the image (`PictureMesh.drawingRect`, `ImageStylizer.Layout.drawing`), the same area the editor shows. The version draws the editor and forwards input. |
+| `drawing/` | The drawing over a picture (paint brush, every version): the document (a stack of vector shapes and raster layers in creation order), its file format (`MPD2`, the old `MPD1` is read) and baking into an image, raster tools, undo history and the editor state without widgets (`DrawingEditor`). Shapes can be rotated; text can have runs of different style; the selection is a pixel mask (`Selection`: rect, ellipse, lasso, polygonal lasso) that also captures shapes. In the world the drawing is stretched onto the visible part of the image (`PictureMesh.drawingRect`, `ImageStylizer.Layout.drawing`), the same area the editor shows. The version draws the editor and forwards input. |
+| `client/DrawingSession.java`, `client/DrawingView.java`, `client/DrawingPaint.java`, `client/DrawingPicker.java`, `client/DrawingMenus.java` | The drawing editor window without widgets: loading and saving the document, the canvas view (zoom, pan, the picture under the drawing, selection overlays, the eyedropper color of the picture), the drawing primitives the version implements (`DrawingPaint`), the color popup, the tool group menu and lists. The version gives textures, widgets and input. |
+| `server/DrawingLocks.java` | Who is drawing on which picture (`exclusiveDrawing`). |
 
 ### Version folders
 
@@ -173,8 +175,8 @@ All versions are organized the same way. Packages inside `com.grihail.minepapers
 | `client/MinePapersClientHost.java` | `ClientHost` implementation for this version. |
 | `server/ServerImages.java` | Player permissions for a picture and the `ServerHost` implementation. |
 | `network/` | Network packets (see [Network packets](#network-packets)). |
-| `item/ItemPaintBrush.java`, `client/GuiDrawing.java`, `server/DrawingLocks.java` | 1.12.2 only: the paint brush and its recipe, the drawing editor, who is drawing on which picture (`exclusiveDrawing`). |
-| `client/DrawingCanvas.java`, `client/DrawingColorPicker.java`, `client/DrawingWidgets.java` | 1.12.2 only, parts of `GuiDrawing`: the canvas view (zoom, pan, the stack composited by the editor as one texture, selection overlays; the document sits on the image's rect, as in the world), the color popup, buttons and lists with icons from `textures/gui/drawing.png`. |
+| `item/ItemPaintBrush.java`, `client/GuiDrawing.java` | The paint brush (its recipe: in code in 1.7.10 and 1.12.2, `data/minepapers/recipe/paint_brush.json` in modern versions), the drawing editor window. |
+| `client/DrawingCanvas.java`, `client/DrawingColorPicker.java`, `client/DrawingWidgets.java` | Parts of `GuiDrawing`: the canvas textures (1.7.10 and 1.12.2 - an OpenGL texture updated by the dirty rect; modern - `DynamicTexture` tiles 256x256, only touched tiles are uploaded), the hex field and the "None" button of the color popup, the buttons and `DrawingPaint` with icons from `textures/gui/drawing.png`. 1.7.10 and 1.12.2 paint with OpenGL directly (1.7.10 - plain `GL11` and `Tessellator.instance`; the brush has to be the held item, there is no off hand); modern versions before 26.1 send their own vertices, 26.x draws fractional rectangles, parallelograms and texture parts as `GuiGraphics` rectangles under a pose transform. |
 
 Version differences:
 
@@ -197,7 +199,7 @@ The common code does not know Minecraft classes. Everything version-specific com
 - the "connected to a server" and "server running in this client" flags;
 - the current world id: the singleplayer world folder or the server address (the frame cache is split by it);
 - uploading a frame to video memory and freeing it. Each version has its own texture handle: in 1.7.10 and 1.12.2 it is an OpenGL texture id, in 1.21.1 a `ResourceLocation`. The common code keeps it as an `Object` and passes it back to the version's renderer;
-- sending the three client packets for picture exchange and the packet that saves a drawing (`sendDrawing`, does nothing by default: drawings exist only in 1.12.2).
+- sending the three client packets for picture exchange and the packet that saves a drawing (`sendDrawing`, does nothing by default).
 
 `ClientHost.install` also registers the TwelveMonkeys WebP reader in ImageIO, because ImageIO cannot read WebP by itself. The full TwelveMonkeys libraries weigh ~500 KB, so the `shrinkWebp` task in the root `build.gradle` runs them through ProGuard with the rules from `common/proguard/webp.pro`. ProGuard keeps only the WebP reader and what it needs (~90 KB), gives the classes short names and moves them into the `com.grihail.minepapers.lib` package, so they cannot clash with a full TwelveMonkeys copy from another mod. The resulting classes go into the jar together with the resources, the same way in both versions. The mod itself is not compiled against TwelveMonkeys: `ClientHost` creates the reader by the name `com.grihail.minepapers.lib.WebPImageReaderSpi`, set in `common/proguard/webp.map`. The table of old and new names (to read a stack trace from a crash report) is the subproject's `build/webp/mapping.txt`.
 
@@ -246,12 +248,14 @@ A new key is added to all four JSON files.
 | `textures/block/frame_canvas.png` | Default canvas. |
 | `textures/item/picture_frame.png` | Item icon. |
 | `textures/gui/picture_frame.png` | Window icons: tabs, sources, fit, frame and canvas looks, checkboxes, copy, paste, lock, quill, 18+. The layout is described at the top of `GuiWidgets.java`. |
-| `textures/misc/alpha_grid.png` | Checkerboard under a transparent picture on the item icon. |
+| `textures/item/paint_brush.png` | Paint brush icon (1.12.2 gets it as `textures/items`). |
+| `textures/gui/drawing.png` | Drawing editor icons: row 0 - tools in `DrawingEditor.Tool` order, row 1 - small buttons (`DrawingPaint.ICON_*`). |
+| `textures/misc/alpha_grid.png` | Checkerboard under a transparent picture on the item icon and in the drawing editor. |
 | `textures/misc/glow_marks.png` | Marks on the item icon of a glowing picture: a yellow dot (glowstone dust) and the same dot with a translucent glow (a light-emitting block). |
 | `textures/misc/nsfw.png` | Red "18+" mark on a hidden NSFW picture. |
 | `flattening.txt` | Table "old item name + metadata -> name in newer versions". Needed to paste a picture config from 1.7.10 into 1.21.1 and back. Built from the vanilla DataFixer. |
 
-Resources needed by only one version live in its folder. In 1.21.1 these are the item models, recipes and the tag (in `modern/src/main/resources`), plus the mod description for each loader: `neoforge.mods.toml`, and `fabric.mod.json` with the mixins and the access widener. The tag `data/sable/tags/entity_type/wall_entities.json` is for Sable (Create Aeronautics sublevels): with it, the picture moves along with the moving contraption it hangs on. In 1.7.10 these are `mcmod.info` and `version.properties` (the mod version for FML), in 1.12.2 the same plus the item models (`models/item`) and the paint brush texture (`textures/items/paint_brush.png`).
+Resources needed by only one version live in its folder. In 1.21.1 these are the item models, recipes and the tag (in `modern/src/main/resources`), plus the mod description for each loader: `neoforge.mods.toml`, and `fabric.mod.json` with the mixins and the access widener. The tag `data/sable/tags/entity_type/wall_entities.json` is for Sable (Create Aeronautics sublevels): with it, the picture moves along with the moving contraption it hangs on. In 1.7.10 these are `mcmod.info` and `version.properties` (the mod version for FML), in 1.12.2 the same plus the item models (`models/item`).
 
 ## Data and formats
 
@@ -364,7 +368,7 @@ A picture file on the server starts with a 12-byte header: `MPI1`, then the orig
 | `PacketFileChunk.Upload` | client -> server | A chunk of an uploaded picture, up to 30000 bytes. |
 | `PacketHashes.Request` | client -> server | Send me these pictures. |
 | `PacketFileChunk` | server -> client | A chunk of a picture, up to 32 KB. `total = -1` means the server has no such picture. |
-| `PacketOpenDrawing` | client -> server | Open the drawing editor (right-click with the paint brush, 1.12.2). The server checks the rights and the `exclusiveDrawing` lock. |
+| `PacketOpenDrawing` | client -> server | Open the drawing editor (right-click with the paint brush). The server checks the rights and the `exclusiveDrawing` lock. |
 | `PacketDrawingOpened` | server -> client | Drawing is allowed: open the editor; also carries `maxImageMb`. |
 | `PacketSaveDrawing` | client -> server | SHA-1 of the drawing document and baked image (or empty - remove the drawing). The server asks for missing files like for pictures, then writes `Drawing`. |
 | `PacketCloseDrawing` | client -> server | The editor was closed without saving: release the lock. |

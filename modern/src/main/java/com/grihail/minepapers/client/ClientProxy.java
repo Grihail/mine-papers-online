@@ -25,6 +25,12 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
+    public void onDrawingOpened(int entityId, int maxImageMb) {
+        ImageSync.setServerImageMb(maxImageMb);
+        GuiDrawing.open(entityId);
+    }
+
+    @Override
     public void onFileChunk(byte[] hash, int total, int offset, byte[] data) {
         ImageSync.onFileChunk(hash, total, offset, data);
     }

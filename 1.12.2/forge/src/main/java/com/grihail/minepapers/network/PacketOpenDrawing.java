@@ -43,7 +43,7 @@ public class PacketOpenDrawing implements IMessage {
             player.sendMessage(colored(new TextComponentTranslation("minepapers.chat.drawingPrivate", picture.frame.ownerName)));
             return;
         }
-        String other = DrawingLocks.lock(picture, player);
+        String other = DrawingLocks.lock(picture.getUniqueID(), player.getUniqueID(), ServerImages::onlineName);
         if (other != null) {
             player.sendMessage(colored(new TextComponentTranslation("minepapers.chat.drawingBusy", other)));
             return;

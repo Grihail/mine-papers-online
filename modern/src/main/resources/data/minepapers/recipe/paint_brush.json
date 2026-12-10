@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    { "item": "minecraft:stick" },
+    { "item": "minecraft:feather" },
+    { "tag": "minecraft:planks" },
+    { "item": "minecraft:red_dye" },
+    { "item": "minecraft:yellow_dye" },
+    { "item": "minecraft:blue_dye" }
+  ],
+  "result": {
+    "id": "minepapers:paint_brush",
+    "item": "minepapers:paint_brush"
+  }
+}

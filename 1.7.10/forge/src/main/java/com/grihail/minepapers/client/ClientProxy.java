@@ -54,6 +54,14 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
+    public void onDrawingOpened(final int entityId, final int maxImageMb) {
+        Minecraft.getMinecraft().func_152344_a(() -> {
+            ImageSync.setServerImageMb(maxImageMb);
+            GuiDrawing.open(entityId);
+        });
+    }
+
+    @Override
     public void onFileChunk(byte[] hash, int total, int offset, byte[] data) {
         ImageSync.onFileChunk(hash, total, offset, data);
     }

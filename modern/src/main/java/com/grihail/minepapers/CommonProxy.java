@@ -15,6 +15,9 @@ public class CommonProxy {
     /** Сервер просит загрузить источник key заново, а entity >= 0 — ещё и выложить его картинки для этой картины (PacketReload). */
     public void onReload(String key, int entity) {}
 
+    /** Сервер разрешил рисовать на картине entityId (PacketDrawingOpened): открыть редактор рисунка. maxImageMb — лимит веса файла на сервере. */
+    public void onDrawingOpened(int entityId, int maxImageMb) {}
+
     /** Кусок скачиваемой картинки. */
     public void onFileChunk(byte[] hash, int total, int offset, byte[] data) {}
 }

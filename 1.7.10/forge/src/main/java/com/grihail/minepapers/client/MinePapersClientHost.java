@@ -10,6 +10,7 @@ import com.grihail.minepapers.MinePapers;
 import com.grihail.minepapers.network.PacketFileChunk;
 import com.grihail.minepapers.network.PacketHashes;
 import com.grihail.minepapers.network.PacketOfferFiles;
+import com.grihail.minepapers.network.PacketSaveDrawing;
 
 import net.minecraft.block.material.MapColor;
 import net.minecraft.client.Minecraft;
@@ -94,5 +95,10 @@ final class MinePapersClientHost extends ClientHost {
     @Override
     public void sendUpload(byte[] hash, int total, int offset, byte[] data) {
         MinePapers.network.sendToServer(new PacketFileChunk.Upload(hash, total, offset, data, 0, data.length));
+    }
+
+    @Override
+    public void sendDrawing(int entityId, byte[] drawing) {
+        MinePapers.network.sendToServer(new PacketSaveDrawing(entityId, drawing));
     }
 }

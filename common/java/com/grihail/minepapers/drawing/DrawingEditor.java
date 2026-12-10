@@ -373,6 +373,11 @@ public final class DrawingEditor {
         return history.state() != loadState || floating != null || editing != null && !History.sameShapes(editBefore, drawing.shapes);
     }
 
+    /** Документ сохранён (после finish): isChanged снова false, пока его не изменят. */
+    public void markSaved() {
+        loadState = history.state();
+    }
+
     public boolean canUndo() {
         return history.canUndo() || floating != null;
     }

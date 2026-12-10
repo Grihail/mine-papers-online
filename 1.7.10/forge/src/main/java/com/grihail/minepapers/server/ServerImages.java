@@ -47,6 +47,7 @@ public final class ServerImages extends ServerHost {
     public static void reset() {
         TASKS.clear();
         ImageStore.reset();
+        DrawingLocks.reset();
         PictureReload.reset();
     }
 
@@ -124,6 +125,26 @@ public final class ServerImages extends ServerHost {
         holder.settingsChanged();
     }
 
+    /** Ник игрока в игре или null, если его нет (DrawingLocks). */
+    public static String onlineName(UUID player) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) return null;
+        for (Object o : server.getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            if (p.getUniqueID().equals(player)) return p.getCommandSenderName();
+        }
+        return null;
+    }
+
+    /** Рисунок кистью сохранён (ImageStore.offerDrawing): записываем в картину и рассылаем игрокам. */
+    @Override
+    public void setDrawing(Object world, int target, byte[] drawing) {
+        FrameHolder holder = holder(world, target);
+        if (holder == null) return;
+        holder.frame.drawing = drawing;
+        holder.settingsChanged();
+    }
+
     /** Мир картины-сущности — номер измерения, картины-предмета — UUID игрока, у которого она лежит. */
     private static FrameHolder holder(Object world, int target) {
         if (world instanceof UUID) {
@@ -194,6 +215,7 @@ public final class ServerImages extends ServerHost {
         @SubscribeEvent
         public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
             ImageStore.logout(event.player.getUniqueID());
+            DrawingLocks.release(event.player.getUniqueID());
         }
     }
 }

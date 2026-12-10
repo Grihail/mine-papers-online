@@ -109,8 +109,10 @@ public abstract class PictureMesh {
         boolean decal = canvasKind == PictureSettings.CANVAS_NONE && frame == PictureSettings.FRAME_NONE,
             plate = canvasKind == PictureSettings.CANVAS_PICTURE;
 
-        // 1. Холст и рамка. Без холста и у пластины холст только вместо картинки, пока её нет (не загружена, нет источника), — обычный: блок холста им не нужен. Загруженной картинке, от которой на холсте ничего не видно (отступ и масштаб не оставили места), заглушка не нужна.
-        boolean drawCanvas = canvasKind == PictureSettings.CANVAS_BLOCK || shown == null;
+        // 1. Холст и рамка. У пластины холст только вместо картинки, пока её нет (не загружена, нет источника), — обычный: блок холста ей не нужен. Загруженной картинке, от которой на холсте ничего не видно (отступ и масштаб не оставили места), заглушка не нужна.
+        // Выключенный холст не рисуется никогда, даже у пустой картины. У пластины заглушка — пока нет ни картинки, ни рисунка кистью.
+        boolean drawCanvas = canvasKind == PictureSettings.CANVAS_BLOCK
+            || canvasKind == PictureSettings.CANVAS_PICTURE && shown == null && (drawing == null || !drawing.hasTexture());
         double base = decal ? DECAL_DEPTH : PX; // лицевая плоскость холста
         if (drawCanvas) {
             texture(ATLAS, canvasSkin.atlas());

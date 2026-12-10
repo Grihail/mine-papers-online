@@ -22,6 +22,9 @@ public class CommonProxy implements IGuiHandler {
     /** Сервер просит загрузить источник key заново, а entity >= 0 — ещё и выложить его картинки для этой картины (PacketReload; вызывается в сетевом потоке). */
     public void onReload(String key, int entity) {}
 
+    /** Сервер разрешил рисовать на картине entityId (PacketDrawingOpened; вызывается в сетевом потоке): открыть редактор рисунка. maxImageMb — лимит веса файла на сервере. */
+    public void onDrawingOpened(int entityId, int maxImageMb) {}
+
     /** Кусок скачиваемой картинки (вызывается в сетевом потоке). */
     public void onFileChunk(byte[] hash, int total, int offset, byte[] data) {}
 
