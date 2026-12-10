@@ -70,7 +70,7 @@ final class Covers {
         if (e.variant == null && e.frame != null) {
             // Кадр годится, только если источник и раскладка те же, что сейчас у картины.
             if (e.sourceKey.equals(tile.getSourceKey()) && e.layoutKey.equals(ImageStylizer.Layout.of(tile, e.origW, e.origH).key)) {
-                e.variant = PictureManager.Variant.fromCover(e.frame);
+                e.variant = PictureManager.Variant.fromCover(e.frame, e.origW, e.origH);
             }
             e.frame = null;
         }

@@ -3,16 +3,21 @@ package com.grihail.minepapers;
 import java.io.File;
 
 import com.grihail.minepapers.block.BlockPictureLight;
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.item.ItemPictureFrame;
 import com.grihail.minepapers.item.RecipePictureFrame;
 import com.grihail.minepapers.network.PacketBreakPicture;
+import com.grihail.minepapers.network.PacketCloseDrawing;
+import com.grihail.minepapers.network.PacketDrawingOpened;
 import com.grihail.minepapers.network.PacketFileChunk;
 import com.grihail.minepapers.network.PacketHashes;
 import com.grihail.minepapers.network.PacketOfferFiles;
+import com.grihail.minepapers.network.PacketOpenDrawing;
 import com.grihail.minepapers.network.PacketOpenFrame;
 import com.grihail.minepapers.network.PacketPasteMaterials;
 import com.grihail.minepapers.network.PacketReload;
 import com.grihail.minepapers.network.PacketReloadRequest;
+import com.grihail.minepapers.network.PacketSaveDrawing;
 import com.grihail.minepapers.network.PacketSaveFrame;
 import com.grihail.minepapers.picture.EntityPicture;
 import com.grihail.minepapers.server.CommandMinePapers;
@@ -58,6 +63,8 @@ public class MinePapers {
     public static SimpleNetworkWrapper network;
     /** Предмет картины. */
     public static ItemPictureFrame frame;
+    /** Кисть с палитрой: ПКМ по картине — редактор рисунка. */
+    public static ItemPaintBrush paintBrush;
     /** Свет светящихся картин. */
     public static BlockPictureLight light;
 
@@ -89,6 +96,10 @@ public class MinePapers {
         network.registerMessage(PacketPasteMaterials.Handler.class, PacketPasteMaterials.class, 8, Side.SERVER);
         network.registerMessage(PacketReload.Handler.class, PacketReload.class, 9, Side.CLIENT);
         network.registerMessage(PacketReloadRequest.Handler.class, PacketReloadRequest.class, 10, Side.SERVER);
+        network.registerMessage(PacketOpenDrawing.Handler.class, PacketOpenDrawing.class, 11, Side.SERVER);
+        network.registerMessage(PacketDrawingOpened.Handler.class, PacketDrawingOpened.class, 12, Side.CLIENT);
+        network.registerMessage(PacketSaveDrawing.Handler.class, PacketSaveDrawing.class, 13, Side.SERVER);
+        network.registerMessage(PacketCloseDrawing.Handler.class, PacketCloseDrawing.class, 14, Side.SERVER);
         NetworkRegistry.INSTANCE.registerGuiHandler(this, proxy);
         ServerImages.install();
         MinecraftForge.EVENT_BUS.register(new ServerImages.Events());
@@ -124,6 +135,8 @@ public class MinePapers {
         public static void items(RegistryEvent.Register<Item> event) {
             frame = new ItemPictureFrame();
             event.getRegistry().register(frame.setRegistryName(id("picture_frame")));
+            paintBrush = new ItemPaintBrush();
+            event.getRegistry().register(paintBrush.setRegistryName(id("paint_brush")));
         }
 
         @SubscribeEvent
@@ -137,6 +150,7 @@ public class MinePapers {
             // Новая рамка — по рецепту из config/minepapers.json (по умолчанию: рамка, картина, книга с пером, стеклянная панель); копирование настроенной рамки и сброс настроек.
             event.getRegistry().register(RecipePictureFrame.frameRecipe().setRegistryName(id("picture_frame")));
             event.getRegistry().register(new RecipePictureFrame().setRegistryName(id("frame_copy")));
+            event.getRegistry().register(ItemPaintBrush.recipe().setRegistryName(id("paint_brush")));
         }
     }
 }

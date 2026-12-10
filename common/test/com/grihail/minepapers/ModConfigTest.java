@@ -22,6 +22,7 @@ class ModConfigTest {
         ModConfig.disassembleSigned = false;
         ModConfig.disassembleLocked = false;
         ModConfig.maxImageMb = 16;
+        ModConfig.exclusiveDrawing = false;
     }
 
     private void loadConfig(String json) throws IOException {
@@ -50,6 +51,17 @@ class ModConfigTest {
         assertEquals(16, ModConfig.maxImageMb);
         File file = configDir.resolve(ModConfig.FILE_NAME).toFile();
         assertTrue(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).contains("\"maxImageMb\": 16"));
+    }
+
+    @Test
+    void exclusiveDrawingIsReadAndAddedToOldConfig() throws IOException {
+        loadConfig("{ \"exclusiveDrawing\": true }");
+        assertTrue(ModConfig.exclusiveDrawing);
+        ModConfig.exclusiveDrawing = false;
+        loadConfig("{ \"maxImageMb\": 16 }");
+        assertFalse(ModConfig.exclusiveDrawing);
+        File file = configDir.resolve(ModConfig.FILE_NAME).toFile();
+        assertTrue(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).contains("\"exclusiveDrawing\": false"));
     }
 
     @Test

@@ -3,8 +3,10 @@ package com.grihail.minepapers.picture;
 import com.grihail.minepapers.MinePapers;
 import com.grihail.minepapers.block.BlockPictureLight;
 import com.grihail.minepapers.client.PictureManager;
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.item.ItemPictureFrame;
 import com.grihail.minepapers.network.PacketBreakPicture;
+import com.grihail.minepapers.network.PacketOpenDrawing;
 import com.grihail.minepapers.network.PacketOpenFrame;
 
 import io.netty.buffer.ByteBuf;
@@ -323,7 +325,10 @@ public class EntityPicture extends Entity implements IEntityAdditionalSpawnData 
     @Override
     public boolean processInitialInteract(EntityPlayer player, EnumHand hand) {
         // Окно с инвентарём открывает сервер, см. PacketOpenFrame. Клик приходит по разу на каждую руку — окно открывает основная.
-        if (world.isRemote && hand == EnumHand.MAIN_HAND) MinePapers.network.sendToServer(new PacketOpenFrame(getEntityId()));
+        // С кистью в любой руке — редактор рисунка (его тоже разрешает сервер, PacketOpenDrawing).
+        if (world.isRemote && hand == EnumHand.MAIN_HAND) {
+            MinePapers.network.sendToServer(ItemPaintBrush.isHeld(player) ? new PacketOpenDrawing(getEntityId()) : new PacketOpenFrame(getEntityId()));
+        }
         return true;
     }
 

@@ -11,8 +11,10 @@ import com.grihail.minepapers.picture.PuzzleGroup;
 /** Картина в мире целиком: холст, рамка (по выбранному виду), сама картинка и значок NSFW. Всё строится в координатах стены (u — вправо, v — вверх, d — от стены), см. CanvasGeometry; вершины — относительно угла клетки рамки у поверхности (CanvasGeometry.origin). Версия наследует класс и даёт только вывод вершин (emit), свет мира (lightAt, opaqueAt) и смену текстуры (texture). Рендер однопоточный: состояние отрисовки — в полях. */
 public abstract class PictureMesh {
 
-    /** Что рисуется текстурой (см. texture): кусок атласа (холст, рамка), картинка, картинка-граффити (прижата к стене смещением полигонов), значок NSFW, кусок атласа с полупрозрачностью (стекло). */
-    public static final int ATLAS = 0, PICTURE = 1, DECAL = 2, MARK = 3, GLASS = 4;
+    /** Что рисуется текстурой (см. texture): кусок атласа (холст, рамка), картинка, картинка-граффити (прижата к стене смещением полигонов), значок NSFW, кусок атласа с полупрозрачностью (стекло), рисунок кистью поверх картинки (у граффити он рисуется как DECAL). */
+    public static final int ATLAS = 0, PICTURE = 1, DECAL = 2, MARK = 3, GLASS = 4, DRAWING = 5;
+    /** Рисунок — чуть над плоскостью картинки. */
+    private static final double DRAWING_LIFT = 0.001;
 
     private static final double PX = PictureSettings.PIXEL;
     /** Плоскость граффити — почти вплотную к стене. */
@@ -75,6 +77,12 @@ public abstract class PictureMesh {
 
     /** Нарисовать картину. shown — что показывать (см. shown), glow — как ярко светится сама картина (PictureFrame.selfGlow), canvasSkin, borderSkin и glassSkin — текстуры холста, рамки и стекла по их материалам (glassSkin нужен, только если стекло включено). */
     public void draw(PictureSettings tile, PictureManager.Variant shown, int glow, Skin canvasSkin, Skin borderSkin, Skin glassSkin) {
+        draw(tile, shown, glow, canvasSkin, borderSkin, glassSkin, null);
+    }
+
+    /** То же и рисунок кистью drawing (см. drawingVariant; null — нет): на видимой части картинки (drawingRect), чуть над картинкой, под стеклом. */
+    public void draw(PictureSettings tile, PictureManager.Variant shown, int glow, Skin canvasSkin, Skin borderSkin, Skin glassSkin,
+                     PictureManager.Variant drawing) {
         boolean hasPicture = shown != null && shown.hasTexture();
         facing = tile.getFacing();
         rotation = tile.getRotation();
@@ -145,6 +153,19 @@ public abstract class PictureMesh {
             }
         }
 
+        // 2a. Рисунок кистью — на своём месте по раскладке картинки (как она, от угла холста или общего прямоугольника пазла), чуть над плоскостью картинки (у граффити — тоже прижат к стене смещением полигонов).
+        if (drawing != null && drawing.hasTexture() && !ModConfig.hides(tile.nsfw)) {
+            double d = (decal ? DECAL_DEPTH : canvasKind == PictureSettings.CANVAS_BLOCK ? PX + 0.002 : PX) + DRAWING_LIFT;
+            texture(decal ? DECAL : DRAWING, drawing.getTexture());
+            PuzzleGroup group = tile.clientPuzzle;
+            double gu = group != null ? group.u0 : u0, gv = group != null ? group.v0 : v0;
+            clipU0 = u0;
+            clipV0 = v0;
+            clipU1 = u1;
+            clipV1 = v1;
+            picture(gu + drawing.x0, gv + drawing.y0, gu + drawing.x1, gv + drawing.y1, d);
+        }
+
         // 3. Картина NSFW, скрытая настройкой hideNsfw: по центру холста красный значок "18+" (1x1 блок, не больше холста) -
         // чтобы её не путали с картиной, которая ещё не загрузилась.
         if (ModConfig.hides(tile.nsfw)) nsfwMark(u0, v0, u1, v1, base);
@@ -182,6 +203,54 @@ public abstract class PictureMesh {
         }
         tile.clientRenderState = shown;
         if (shown != null && shown.hasTexture()) shown.touch();
+        return shown;
+    }
+
+    /** Где лежит рисунок кистью: прямоугольник {x0, y0, x1, y1} в блоках от левого нижнего угла холста (у пазла — общего прямоугольника группы) — ровно видимая в мире часть картинки, которую картина показывает сейчас (по её исходному размеру и раскладке Layout.of: вписывание, отступ, масштаб, сдвиг). Рисунок растягивается на него целиком, поэтому то, что нарисовано в редакторе, видно в мире на том же месте и ничего не обрезается. Картины без источника — весь холст. null — картинка ещё не показана (размер неизвестен) или от неё ничего не видно. */
+    public static double[] drawingRect(PictureSettings tile) {
+        Object state = tile.clientRenderState;
+        if (state instanceof PictureManager.Variant) {
+            PictureManager.Variant v = (PictureManager.Variant) state;
+            int w = v.origWidth(), h = v.origHeight();
+            if (w > 0 && h > 0) {
+                double[] p = ImageStylizer.placement(ImageStylizer.Layout.of(tile, w, h), w, h);
+                return p != null ? new double[] { p[4], p[5], p[6], p[7] } : null;
+            }
+        }
+        return tile.getSourceKey() == null ? canvasRect(tile) : null;
+    }
+
+    /** Весь холст (у пазла — прямоугольник группы) в формате drawingRect. */
+    public static double[] canvasRect(PictureSettings tile) {
+        PuzzleGroup g = tile.clientPuzzle;
+        if (g != null) return new double[] { 0, 0, g.width(), g.height() };
+        return new double[] { 0, 0, Math.max(PictureSettings.PIXEL, tile.getWidthBlocks()), Math.max(PictureSettings.PIXEL, tile.getHeightBlocks()) };
+    }
+
+    /** Где рисунок docW x docH встанет на холсте — в формате ImageStylizer.placement (вся и видимая часть совпадают: это drawingRect); null — место ещё неизвестно. */
+    public static double[] drawingPlacement(PictureSettings tile, int docW, int docH) {
+        double[] r = drawingRect(tile);
+        return r != null ? ImageStylizer.placement(ImageStylizer.Layout.drawing(tile, r), docW, docH) : null;
+    }
+
+    /** Рисунок кистью картины (PictureSettings.drawing) для draw: запечённая картинка с сервера, растянутая на drawingRect и стилизованная как картинка (пиксели на блок, резкость, цвета, дизеринг). Пока она скачивается и готовится или место неизвестно, — прежний рисунок (tile.clientDrawingState), а если его не было — null. null и у картины без рисунка и у скрытой NSFW. */
+    public static PictureManager.Variant drawingVariant(PictureSettings tile) {
+        String hex = tile.getDrawingBakedHex();
+        if (hex == null || ModConfig.hides(tile.nsfw)) {
+            tile.clientDrawingState = null;
+            return null;
+        }
+        double[] rect = drawingRect(tile);
+        PictureManager.Picture pic = rect != null ? PictureManager.get("shared:" + hex).first() : null;
+        if (pic != null && pic.request()) {
+            PictureManager.Variant v = pic.variant(ImageStylizer.Layout.drawing(tile, rect));
+            if (v.isReady()) tile.clientDrawingState = v;
+        }
+        Object state = tile.clientDrawingState;
+        if (!(state instanceof PictureManager.Variant)) return null;
+        PictureManager.Variant shown = (PictureManager.Variant) state;
+        if (!shown.hasTexture()) return null;
+        shown.touch();
         return shown;
     }
 

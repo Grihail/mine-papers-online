@@ -47,4 +47,28 @@ class ImageStylizerTest {
         assertEquals(12, r.width);
         assertEquals(14, r.height);
     }
+
+    /** Рисунок кистью идёт раскладкой картинки: документ с её пропорциями встаёт ровно на её место (с отступом, сдвигом и обрезкой). */
+    @Test
+    void drawingLayoutStretchesOntoTheGivenRect() {
+        PictureSettings s = new PictureSettings();
+        s.fitMode = PictureSettings.FIT_COVER;
+        s.pixelsPerBlock = 16;
+        s.imageX = 3;
+        s.zoom = 8;
+        s.padding = 4;
+        double[] rect = { 0.5, 0.25, 2.5, 1.75 };
+        ImageStylizer.Layout l = ImageStylizer.Layout.drawing(s, rect);
+        // рисунок любых пропорций растянут ровно на rect: отступ, масштаб и сдвиг картины его не трогают
+        double[] p = ImageStylizer.placement(l, 100, 30);
+        assertArrayEquals(new double[] { 0.5, 0.25, 2.5, 1.75, 0.5, 0.25, 2.5, 1.75 }, p, 1e-9);
+        int[] src = new int[96 * 64];
+        java.util.Arrays.fill(src, W);
+        ImageStylizer.Result r = ImageStylizer.process(src, 96, 64, 96, 64, l);
+        assertArrayEquals(new float[] { 0.5f, 0.25f, 2.5f, 1.75f }, new float[] { r.x0, r.y0, r.x1, r.y1 }, 1e-6f);
+        assertEquals(32, r.width);
+        assertEquals(24, r.height);
+        // другое место — другой вариант
+        assertNotEquals(l.key, ImageStylizer.Layout.drawing(s, new double[] { 0, 0.25, 2, 1.75 }).key);
+    }
 }

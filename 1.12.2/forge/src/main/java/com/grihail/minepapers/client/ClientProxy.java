@@ -40,13 +40,14 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(new FrameSkin.Events());
     }
 
-    /** Предмет картины: настроенной — своя модель со встроенным рендером (иконка с миниатюрой), обычной — плоская иконка. У блока света моделей нет. */
+    /** Предмет картины: настроенной — своя модель со встроенным рендером (иконка с миниатюрой), обычной — плоская иконка. У блока света моделей нет. Кисть — обычная плоская модель. */
     @SubscribeEvent
     public void onModels(ModelRegistryEvent event) {
         ModelBakery.registerItemVariants(MinePapers.frame, PLAIN, CONFIGURED);
         ModelLoader.setCustomMeshDefinition(MinePapers.frame, stack -> ItemPictureFrame.settings(stack) != null ? CONFIGURED : PLAIN);
         MinePapers.frame.setTileEntityItemStackRenderer(new RenderPictureItem());
         ModelLoader.setCustomStateMapper(MinePapers.light, block -> Collections.emptyMap());
+        ModelLoader.setCustomModelResourceLocation(MinePapers.paintBrush, 0, new ModelResourceLocation(MinePapers.id("paint_brush"), "inventory"));
     }
 
     @SubscribeEvent
@@ -71,6 +72,14 @@ public class ClientProxy extends CommonProxy {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             PictureManager.reload(key);
             if (entity >= 0) ImageSync.reofferRequested(entity, key);
+        });
+    }
+
+    @Override
+    public void onDrawingOpened(final int entityId, final int maxImageMb) {
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            ImageSync.setServerImageMb(maxImageMb);
+            GuiDrawing.open(entityId);
         });
     }
 

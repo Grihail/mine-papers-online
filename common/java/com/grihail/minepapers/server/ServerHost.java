@@ -22,6 +22,10 @@ public abstract class ServerHost {
         shareFiles(world, target, files);
     }
 
+    /** Файлы рисунка на сервере: записать рисунок (PictureSettings.drawing — 40 байт или пусто, тогда рисунка нет) в картину target и разослать игрокам. Рисунок есть не во всех версиях: по умолчанию ничего не делает. */
+    public void setDrawing(Object world, int target, byte[] drawing) {
+    }
+
     /** Пакет "пришли эти картинки" игроку player. */
     public abstract void sendNeed(Object player, byte[] hashes);
 

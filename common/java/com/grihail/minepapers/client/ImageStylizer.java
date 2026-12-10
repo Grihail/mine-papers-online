@@ -30,6 +30,8 @@ public final class ImageStylizer {
         final double padding, zoom;
         /** Сдвиг картинки внутри области вписывания, в блоках: вправо и вверх. */
         final double imageX, imageY;
+        /** Сдвиг всего результата на холсте, в блоках (у рисунка кистью — угол видимой части картинки; у картинки 0). */
+        final double offX, offY;
         /** ppb — пикселей текстуры на блок; naturalPpb — для режимов none / scale-down (у картины в мире они равны). */
         final double ppb, naturalPpb;
         /** Число цветов (ступеней у каждого канала; 0 — палитра карт), сила дизеринга в процентах и его вид (PictureSettings.DITHER_*). */
@@ -39,13 +41,21 @@ public final class ImageStylizer {
         final String key;
 
         Layout(double canvasW, double canvasH, double padding, int fit, double ppb, double naturalPpb, PictureSettings tile) {
+            // У пазла масштаб ограничен общим прямоугольником группы, а не холстом куска.
+            this(canvasW, canvasH, padding, tile.clientPuzzle != null ? tile.getZoomBlocks(canvasW, canvasH) : tile.getZoomBlocks(),
+                tile.getImageXBlocks(), tile.getImageYBlocks(), 0, 0, fit, ppb, naturalPpb, tile);
+        }
+
+        private Layout(double canvasW, double canvasH, double padding, double zoom, double imageX, double imageY, double offX, double offY,
+                       int fit, double ppb, double naturalPpb, PictureSettings tile) {
             this.canvasW = canvasW;
             this.canvasH = canvasH;
             this.padding = padding;
-            // У пазла масштаб ограничен общим прямоугольником группы, а не холстом куска.
-            this.zoom = tile.clientPuzzle != null ? tile.getZoomBlocks(canvasW, canvasH) : tile.getZoomBlocks();
-            this.imageX = tile.getImageXBlocks();
-            this.imageY = tile.getImageYBlocks();
+            this.zoom = zoom;
+            this.imageX = imageX;
+            this.imageY = imageY;
+            this.offX = offX;
+            this.offY = offY;
             this.fit = fit;
             this.ppb = ppb;
             this.naturalPpb = naturalPpb;
@@ -59,7 +69,8 @@ public final class ImageStylizer {
                 .append('|').append(tenThousandths(imageX)).append('|').append(tenThousandths(imageY))
                 .append('|').append(fit).append('|').append(tenThousandths(ppb))
                 .append('|').append(tenThousandths(naturalPpb)).append('|').append(colors).append('|').append(dither)
-                .append('|').append(ditherMode).append('|').append(sharp ? 1 : 0).toString();
+                .append('|').append(ditherMode).append('|').append(sharp ? 1 : 0)
+                .append('|').append(tenThousandths(offX)).append('|').append(tenThousandths(offY)).toString();
         }
 
         private static long tenThousandths(double v) {
@@ -70,6 +81,12 @@ public final class ImageStylizer {
         public static Layout icon(PictureSettings tile, int iconPixels) {
             double w = tile.getWidthBlocks(), h = tile.getHeightBlocks();
             return new Layout(w, h, tile.getPaddingBlocks(), tile.fitMode, iconPixels / Math.max(w, h), tile.pixelsPerBlock, tile);
+        }
+
+        /** Рисунок кистью: растянут ровно на прямоугольник rect {x0, y0, x1, y1} (в блоках холста, у пазла — группы) — видимую часть картинки (см. PictureMesh.drawingRect); без отступа, масштаба и сдвига, но с пикселями на блок, резкостью, цветами и дизерингом картины. */
+        public static Layout drawing(PictureSettings tile, double[] rect) {
+            return new Layout(rect[2] - rect[0], rect[3] - rect[1], 0, 0, 0, 0, rect[0], rect[1], PictureSettings.FIT_FILL, tile.pixelsPerBlock,
+                tile.pixelsPerBlock, tile);
         }
 
         /** Размер холста в блоках: 0 по одной из сторон = подобрать по пропорциям картинки. У картины, собранной в пазл (PictureSettings.clientPuzzle), холст — общий прямоугольник группы. */
@@ -97,17 +114,13 @@ public final class ImageStylizer {
         boolean empty;
     }
 
-    /** @param src    пиксели исходника (ARGB), возможно уже уменьшенного @param origW  исходная ширина картинки до уменьшения — нужна для режимов none / scale-down */
-    public static Result process(int[] src, int srcW, int srcH, int origW, int origH, Layout l) {
-        Result res = new Result();
+    /** Где картинка origW x origH встанет на холсте по раскладке l (в блоках от левого нижнего угла): {x0, y0, x1, y1} всей картинки (может выходить за холст) и {x0, y0, x1, y1} её видимой части; null — не видно ничего. Рисунок кистью идёт той же раскладкой, что и картинка, поэтому редактор по этому месту совмещает их. */
+    public static double[] placement(Layout l, int origW, int origH) {
         // Картинка вписывается в холст за вычетом отступа, раздвинутый масштабом с каждой стороны (zoom > 0 — область больше, картинка крупнее; < 0 — мельче). Видна только часть внутри отступа. В конце сдвигаем всё обратно на край области вписывания.
         double pad = l.padding, zoom = l.zoom;
-        double origin = pad - zoom;
+        double origin = pad - zoom, ox = origin + l.offX, oy = origin + l.offY;
         double canvasW = l.canvasW - 2 * origin, canvasH = l.canvasH - 2 * origin;
-        if (l.canvasW - 2 * pad < 1e-6 || l.canvasH - 2 * pad < 1e-6 || canvasW < 1e-6 || canvasH < 1e-6) {
-            res.empty = true;
-            return res;
-        }
+        if (l.canvasW - 2 * pad < 1e-6 || l.canvasH - 2 * pad < 1e-6 || canvasW < 1e-6 || canvasH < 1e-6) return null;
 
         // 1. Размер картинки на холсте (в блоках) по правилам object-fit. Для none "исходный размер" = 1 пиксель картинки на 1 пиксель стилизации.
         double natural = 1.0 / l.naturalPpb;
@@ -147,10 +160,22 @@ public final class ImageStylizer {
         double rx0 = (canvasW - dw) / 2 + l.imageX, ry0 = (canvasH - dh) / 2 + l.imageY;
         double vx0 = Math.max(cut, rx0), vx1 = Math.min(canvasW - cut, rx0 + dw);
         double vy0 = Math.max(cut, ry0), vy1 = Math.min(canvasH - cut, ry0 + dh);
-        if (vx1 - vx0 < 1e-6 || vy1 - vy0 < 1e-6) {
+        if (vx1 - vx0 < 1e-6 || vy1 - vy0 < 1e-6) return null;
+        return new double[] { ox + rx0, oy + ry0, ox + rx0 + dw, oy + ry0 + dh, ox + vx0, oy + vy0, ox + vx1, oy + vy1 };
+    }
+
+    /** @param src    пиксели исходника (ARGB), возможно уже уменьшенного @param origW  исходная ширина картинки до уменьшения — нужна для режимов none / scale-down */
+    public static Result process(int[] src, int srcW, int srcH, int origW, int origH, Layout l) {
+        Result res = new Result();
+        double[] p = placement(l, origW, origH);
+        if (p == null) {
             res.empty = true;
             return res;
         }
+        // всё ниже — в координатах области вписывания (без origin), как считала placement
+        double ox = l.padding - l.zoom + l.offX, oy = l.padding - l.zoom + l.offY;
+        double rx0 = p[0] - ox, ry0 = p[1] - oy, dw = p[2] - p[0], dh = p[3] - p[1];
+        double vx0 = p[4] - ox, vy0 = p[5] - oy, vx1 = p[6] - ox, vy1 = p[7] - oy;
 
         // Видимая часть в координатах исходника (строки сверху вниз).
         double sx0 = (vx0 - rx0) / dw * srcW, sx1 = (vx1 - rx0) / dw * srcW;
@@ -179,10 +204,10 @@ public final class ImageStylizer {
         res.pixels = out;
         res.width = outW;
         res.height = outH;
-        res.x0 = (float) (origin + vx0);
-        res.y0 = (float) (origin + vy0);
-        res.x1 = (float) (origin + vx1);
-        res.y1 = (float) (origin + vy1);
+        res.x0 = (float) (ox + vx0);
+        res.y0 = (float) (oy + vy0);
+        res.x1 = (float) (ox + vx1);
+        res.y1 = (float) (oy + vy1);
         return res;
     }
 
