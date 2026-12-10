@@ -150,7 +150,7 @@ public class RenderPicture extends EntityRenderer<EntityPicture> {
         mesh.sink = sink;
         mesh.draw(tile, shown, tile.selfGlow(), tile.usesCanvas() ? FrameSkin.canvas(tile.canvas) : FrameSkin.plainCanvas(),
             FrameSkin.border(tile.border),
-            tile.glass ? FrameSkin.glass(tile.pane) : null);
+            tile.glass ? FrameSkin.glass(tile.pane) : null, PictureMesh.drawingVariant(tile));
         mesh.level = null;
         mesh.pose = null;
         mesh.sink = null;
@@ -198,6 +198,7 @@ public class RenderPicture extends EntityRenderer<EntityPicture> {
                     out = sink.buffer(PictureRenderTypes.cutout((ResourceLocation) texture));
                     break;
                 case PICTURE:
+                case DRAWING:
                     out = sink.buffer(PictureRenderTypes.translucent((ResourceLocation) texture));
                     break;
                 case DECAL:

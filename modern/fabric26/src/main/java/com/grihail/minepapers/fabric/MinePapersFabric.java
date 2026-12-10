@@ -6,17 +6,22 @@ import java.util.function.Function;
 
 import com.grihail.minepapers.MinePapers;
 import com.grihail.minepapers.Platform;
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.item.ItemPictureFrame;
 import com.grihail.minepapers.item.RecipePictureFrame;
 import com.grihail.minepapers.network.ModPacket;
 import com.grihail.minepapers.network.PacketBreakPicture;
+import com.grihail.minepapers.network.PacketCloseDrawing;
+import com.grihail.minepapers.network.PacketDrawingOpened;
 import com.grihail.minepapers.network.PacketFileChunk;
 import com.grihail.minepapers.network.PacketHashes;
 import com.grihail.minepapers.network.PacketOfferFiles;
+import com.grihail.minepapers.network.PacketOpenDrawing;
 import com.grihail.minepapers.network.PacketOpenFrame;
 import com.grihail.minepapers.network.PacketPasteMaterials;
 import com.grihail.minepapers.network.PacketReload;
 import com.grihail.minepapers.network.PacketReloadRequest;
+import com.grihail.minepapers.network.PacketSaveDrawing;
 import com.grihail.minepapers.network.PacketSaveFrame;
 import com.grihail.minepapers.picture.ContainerPictureFrame;
 import com.grihail.minepapers.picture.EntityPicture;
@@ -71,18 +76,22 @@ public class MinePapersFabric implements ModInitializer, Platform {
 
         DataComponentType<CompoundTag> settings = register(BuiltInRegistries.DATA_COMPONENT_TYPE, MinePapers.FRAME_SETTINGS_ID, MinePapers.makeFrameSettings());
         ItemPictureFrame frame = register(BuiltInRegistries.ITEM, MinePapers.FRAME_ID, MinePapers.makeFrame());
+        ItemPaintBrush brush = register(BuiltInRegistries.ITEM, MinePapers.PAINT_BRUSH_ID, MinePapers.makePaintBrush());
         EntityType<EntityPicture> picture = register(BuiltInRegistries.ENTITY_TYPE, MinePapers.PICTURE_ID, MinePapers.makePicture());
         RecipeSerializer<RecipePictureFrame> frameCopy = register(BuiltInRegistries.RECIPE_SERIALIZER, MinePapers.FRAME_COPY_ID, MinePapers.makeFrameCopy());
         MenuType<ContainerPictureFrame> menu = register(BuiltInRegistries.MENU, MinePapers.FRAME_MENU_ID, new ExtendedMenuType<>(
             ContainerPictureFrame::fromData, StreamCodec.ofMember(ContainerPictureFrame.OpenData::write, ContainerPictureFrame.OpenData::read)));
         MinePapers.FRAME_SETTINGS = () -> settings;
         MinePapers.FRAME = () -> frame;
+        MinePapers.PAINT_BRUSH = () -> brush;
         MinePapers.PICTURE = () -> picture;
         MinePapers.FRAME_COPY = () -> frameCopy;
         MinePapers.FRAME_MENU = () -> menu;
 
         // Рядом с ванильными картинами и рамками - во вкладке "Функциональные блоки".
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(output -> output.accept(frame));
+        // Кисть - во вкладке "Инструменты".
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(output -> output.accept(brush));
 
         registerPackets();
 
@@ -104,6 +113,7 @@ public class MinePapersFabric implements ModInitializer, Platform {
     static final CustomPacketPayload.Type<PacketHashes.Need> NEED = new CustomPacketPayload.Type<>(PacketHashes.Need.ID);
     static final CustomPacketPayload.Type<PacketFileChunk> FILE_CHUNK = new CustomPacketPayload.Type<>(PacketFileChunk.ID);
     static final CustomPacketPayload.Type<PacketReload> RELOAD = new CustomPacketPayload.Type<>(PacketReload.ID);
+    static final CustomPacketPayload.Type<PacketDrawingOpened> DRAWING_OPENED = new CustomPacketPayload.Type<>(PacketDrawingOpened.ID);
 
     /** Пакеты мода. Обработчики Fabric выполняются в главном потоке сервера. */
     private static void registerPackets() {
@@ -115,9 +125,13 @@ public class MinePapersFabric implements ModInitializer, Platform {
         toServer(PacketOpenFrame.ID, PacketOpenFrame::read, PacketOpenFrame::apply);
         toServer(PacketPasteMaterials.ID, PacketPasteMaterials::read, PacketPasteMaterials::apply);
         toServer(PacketReloadRequest.ID, PacketReloadRequest::read, PacketReloadRequest::apply);
+        toServer(PacketOpenDrawing.ID, PacketOpenDrawing::read, PacketOpenDrawing::apply);
+        toServer(PacketSaveDrawing.ID, PacketSaveDrawing::read, PacketSaveDrawing::apply);
+        toServer(PacketCloseDrawing.ID, PacketCloseDrawing::read, PacketCloseDrawing::apply);
         PayloadTypeRegistry.clientboundPlay().register(NEED, codec(PacketHashes.Need::read));
         PayloadTypeRegistry.clientboundPlay().register(FILE_CHUNK, codec(PacketFileChunk::read));
         PayloadTypeRegistry.clientboundPlay().register(RELOAD, codec(PacketReload::read));
+        PayloadTypeRegistry.clientboundPlay().register(DRAWING_OPENED, codec(PacketDrawingOpened::read));
     }
 
     private static <T extends ModPacket> void toServer(Identifier id, Function<FriendlyByteBuf, T> read, BiConsumer<ServerPlayer, T> apply) {

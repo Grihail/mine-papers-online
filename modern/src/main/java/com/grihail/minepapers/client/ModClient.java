@@ -101,16 +101,19 @@ public final class ModClient {
         //?}
     }
 
-    /** Зажат ли Shift (с 1.21.9 у Screen нет hasShiftDown, с 26.3 клавиши - не GLFW). */
+    /** Зажат ли Shift. */
     public static boolean shiftDown() {
+        return keyDown(InputConstants.KEY_LSHIFT) || keyDown(InputConstants.KEY_RSHIFT);
+    }
+
+    /** Зажата ли клавиша key (InputConstants.KEY_*). С 1.21.9 у Screen нет hasShiftDown и подобных, с 26.3 клавиши - не GLFW. */
+    public static boolean keyDown(int key) {
         //? if >=26.3 {
-        /*return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+        /*return InputConstants.isKeyDown(key);
         *///?} else if >=26.1 {
-        /*var window = Minecraft.getInstance().getWindow();
-        return InputConstants.isKeyDown(window, InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(window, InputConstants.KEY_RSHIFT);
+        /*return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key);
         *///?} else {
-        long window = Minecraft.getInstance().getWindow().getWindow();
-        return InputConstants.isKeyDown(window, InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(window, InputConstants.KEY_RSHIFT);
+        return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), key);
         //?}
     }
 

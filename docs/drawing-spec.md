@@ -1,4 +1,4 @@
-# Drawing editor (1.12.2 Forge only) - implementation spec
+# Drawing editor (every version) - implementation spec
 
 Version: bump `mod_version` in `gradle.properties` to `1.7.0`. Add notes under `[Unreleased]` in CHANGELOG.md (English).
 
@@ -39,9 +39,18 @@ A drawing = a **stack in creation order** of vector objects (line, arrow, rectan
 ### 1.12.2 version
 - `item/ItemPaintBrush`: registered `paint_brush`, tab TOOLS, stack 1, name via lang key `item.minepapers.paint_brush` (override like ItemPictureFrame). Recipe (shapeless ore): stick, feather, any planks (`plankWood`), `dyeRed`, `dyeYellow`, `dyeBlue`. Model `models/item/paint_brush.json`, texture `textures/items/paint_brush.png` (16x16 pixel art: wooden palette with paint dots + brush) in 1.12.2 resources.
 - `EntityPicture.processInitialInteract`: holding the brush (either hand) -> client main hand sends `PacketOpenDrawing(entityId)` instead of `PacketOpenFrame`.
-- Packets (register next free ids): `PacketOpenDrawing` c->s (check `canChange`; locked by other owner -> chat message; exclusive lock busy -> chat "X is drawing this picture"; else lock and reply), `PacketDrawingOpened` s->c (entityId, maxImageMb) -> client opens `GuiDrawing`, `PacketSaveDrawing` c->s (entityId, 40 bytes or empty) -> `ImageStore.offerDrawing`, releases lock, `PacketCloseDrawing` c->s (release lock). Locks: server map picture UUID -> player UUID, released on save/close/logout/world unload.
+- Packets (register next free ids): `PacketOpenDrawing` c->s (check `canChange`; locked by other owner -> chat message; exclusive lock busy -> chat "X is drawing this picture"; else lock and reply), `PacketDrawingOpened` s->c (entityId, maxImageMb) -> client opens `GuiDrawing`, `PacketSaveDrawing` c->s (entityId, 40 bytes or empty) -> `ImageStore.offerDrawing` (keeps the lock), `PacketCloseDrawing` c->s (release lock, sent whenever the editor closes). Locks: server map picture UUID -> player UUID, released on close/logout/world unload.
 - `ServerImages.setDrawing`: `frame.drawing = ...; settingsChanged()`.
 - `RenderPicture`: pass `PictureMesh.drawingVariant(tile)` into the new draw overload; DRAWING texture kind binds GL id like PICTURE.
+
+### Modern versions (1.20.1, 1.21.1, 26.x; `modern/src`)
+- Same packets and server logic as 1.12.2 (`network/Packet*Drawing*`, common `server/DrawingLocks`), registered by every loader; `PacketDrawingOpened` -> `CommonProxy.onDrawingOpened`.
+- `item/ItemPaintBrush`, tab TOOLS_AND_UTILITIES, stack 1. Recipe `data/minepapers/recipe/paint_brush.json` (26.x: `modern/src26`): stick, feather, `#minecraft:planks`, vanilla red, yellow and blue dye. Item model `models/item/paint_brush.json` (26.x also `items/paint_brush.json`), texture from `common/resources` (`textures/item`).
+- The window logic is shared with 1.12.2 through the common `client/Drawing*` classes (session, view, picker, menus, `DrawingPaint`); the version gives `GuiDrawing` (input, widgets), `DrawingCanvas` (`DynamicTexture` tiles) and `DrawingWidgets` (painter on `GuiGraphics`).
+
+### 1.7.10 version (`1.7.10/forge`)
+- Same packets (ids 11-14), server hooks and `RenderPicture` change as 1.12.2. `item/ItemPaintBrush`: registered `paint_brush` (`GameRegistry.registerItem`), tab Tools, stack 1, icon `textures/items/paint_brush.png` (from `common/resources`, renamed `item` -> `items` by the build), recipe shapeless ore in `MinePapers.init` like 1.12.2. No off hand: the brush must be the held item (`EntityPicture.interactFirst`).
+- `GuiDrawing`, `DrawingCanvas`, `DrawingWidgets`, `DrawingColorPicker` are the 1.12.2 classes on 1.7.10 APIs: plain `GL11` / `OpenGlHelper` instead of `GlStateManager`, `Tessellator.instance`, `GuiButton.xPosition`, `mouseMovedOrUp`, Alt read from `Keyboard` (no `GuiScreen.isAltKeyDown`).
 
 ### Editor GUI (`client/GuiDrawing`, full screen)
 - Left column of tool groups as in Photoshop (icons from `textures/gui/drawing.png`, 1.12.2 resources; row 0 = `DrawingEditor.Tool` order). A group button shows its current tool; a group of several has a small triangle in the corner. Right-click or holding the left button 0.3 s opens a flyout to the right (icon, name, hotkey); the picked tool becomes the group's current one (remembered for the game session). The hotkey selects the group's current tool, Shift+hotkey cycles through the group. Groups (`DrawingEditor.Group`): V Move; B Brush; N Pencil; M Rectangular Marquee, Elliptical Marquee, Lasso and Polygonal Lasso; H Hand (also Space+drag, middle mouse); E Eraser; G Paint Bucket; I Eyedropper; U Rectangle, Ellipse, Line, Arrow; T Text.
@@ -55,4 +64,4 @@ A drawing = a **stack in creation order** of vector objects (line, arrow, rectan
 - Fill: click on a rect/ellipse sets its fill; else flood fill of what is visible, painted into the top raster layer.
 - Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) undo/redo.
 - Clear button (left of Save): `DrawingEditor.clear(w, h)` starts an empty document sized to the current image rect, one undo step; saving it empty removes the drawing. A new document waits (up to 5 s) for the picture's image so it takes the visible image rect, not the whole canvas.
-- Save: `Drawing.toBytes()` + `bake()` in a background thread -> `ImageSync.saveDrawing`; drawing fully empty -> send empty (remove).
+- Save keeps the editor open: `Drawing.copy()` on the client thread, then `toBytes()` + `bake()` of the copy in a background thread -> `ImageSync.saveDrawing` (editor input waits while it runs); drawing fully empty -> send empty (remove). "Save" in the exit box saves and closes.

@@ -8,14 +8,19 @@ import com.grihail.minepapers.block.BlockPictureLight;
 import com.grihail.minepapers.block.ItemPictureFrame;
 import com.grihail.minepapers.block.RecipePictureFrame;
 import com.grihail.minepapers.block.TileLegacyPicture;
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.network.PacketBreakPicture;
+import com.grihail.minepapers.network.PacketCloseDrawing;
+import com.grihail.minepapers.network.PacketDrawingOpened;
 import com.grihail.minepapers.network.PacketFileChunk;
 import com.grihail.minepapers.network.PacketHashes;
 import com.grihail.minepapers.network.PacketOfferFiles;
+import com.grihail.minepapers.network.PacketOpenDrawing;
 import com.grihail.minepapers.network.PacketOpenFrame;
 import com.grihail.minepapers.network.PacketPasteMaterials;
 import com.grihail.minepapers.network.PacketReload;
 import com.grihail.minepapers.network.PacketReloadRequest;
+import com.grihail.minepapers.network.PacketSaveDrawing;
 import com.grihail.minepapers.network.PacketSaveFrame;
 import com.grihail.minepapers.picture.EntityPicture;
 import com.grihail.minepapers.server.CommandMinePapers;
@@ -56,6 +61,8 @@ public class MinePapers {
     public static SimpleNetworkWrapper network;
     public static BlockPictureFrame frame;
     public static BlockPictureFiller filler;
+    /** Кисть с палитрой: ПКМ по картине — редактор рисунка. */
+    public static ItemPaintBrush paintBrush;
     /** Свет светящихся картин. */
     public static BlockPictureLight light;
 
@@ -79,6 +86,8 @@ public class MinePapers {
         GameRegistry.registerBlock(filler, null, "picture_frame_part");
         light = new BlockPictureLight();
         GameRegistry.registerBlock(light, null, "picture_light");
+        paintBrush = new ItemPaintBrush();
+        GameRegistry.registerItem(paintBrush, "paint_brush");
         EntityRegistry.registerModEntity(EntityPicture.class, "picture", 0, this, 160, Integer.MAX_VALUE, false);
 
         network = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
@@ -93,6 +102,10 @@ public class MinePapers {
         network.registerMessage(PacketPasteMaterials.Handler.class, PacketPasteMaterials.class, 8, Side.SERVER);
         network.registerMessage(PacketReload.Handler.class, PacketReload.class, 9, Side.CLIENT);
         network.registerMessage(PacketReloadRequest.Handler.class, PacketReloadRequest.class, 10, Side.SERVER);
+        network.registerMessage(PacketOpenDrawing.Handler.class, PacketOpenDrawing.class, 11, Side.SERVER);
+        network.registerMessage(PacketDrawingOpened.Handler.class, PacketDrawingOpened.class, 12, Side.CLIENT);
+        network.registerMessage(PacketSaveDrawing.Handler.class, PacketSaveDrawing.class, 13, Side.SERVER);
+        network.registerMessage(PacketCloseDrawing.Handler.class, PacketCloseDrawing.class, 14, Side.SERVER);
         NetworkRegistry.INSTANCE.registerGuiHandler(this, proxy);
         ServerImages.install();
         FMLCommonHandler.instance().bus().register(new ServerImages.Events());
@@ -109,6 +122,7 @@ public class MinePapers {
         RecipeSorter.register(MODID + ":frame_copy", RecipePictureFrame.class, RecipeSorter.Category.SHAPELESS,
             "after:minecraft:shapeless");
         GameRegistry.addRecipe(new RecipePictureFrame());
+        GameRegistry.addRecipe(ItemPaintBrush.recipe());
     }
 
     /** Команда /minepapers (перезагрузка картинок картин), работает и в командных блоках. */

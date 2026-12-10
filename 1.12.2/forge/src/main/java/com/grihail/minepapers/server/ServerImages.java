@@ -126,6 +126,13 @@ public final class ServerImages extends ServerHost {
         holder.settingsChanged();
     }
 
+    /** Ник игрока в игре или null, если его нет (DrawingLocks). */
+    public static String onlineName(UUID player) {
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        EntityPlayerMP p = server != null ? server.getPlayerList().getPlayerByUUID(player) : null;
+        return p != null ? p.getName() : null;
+    }
+
     /** Рисунок кистью сохранён (ImageStore.offerDrawing): записываем в картину и рассылаем игрокам. */
     @Override
     public void setDrawing(Object world, int target, byte[] drawing) {

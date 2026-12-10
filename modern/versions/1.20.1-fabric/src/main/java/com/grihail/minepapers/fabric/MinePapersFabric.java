@@ -6,16 +6,20 @@ import java.util.function.Function;
 
 import com.grihail.minepapers.MinePapers;
 import com.grihail.minepapers.Platform;
+import com.grihail.minepapers.item.ItemPaintBrush;
 import com.grihail.minepapers.item.ItemPictureFrame;
 import com.grihail.minepapers.item.RecipePictureFrame;
 import com.grihail.minepapers.network.ModPacket;
 import com.grihail.minepapers.network.PacketBreakPicture;
+import com.grihail.minepapers.network.PacketCloseDrawing;
 import com.grihail.minepapers.network.PacketFileChunk;
 import com.grihail.minepapers.network.PacketHashes;
 import com.grihail.minepapers.network.PacketOfferFiles;
+import com.grihail.minepapers.network.PacketOpenDrawing;
 import com.grihail.minepapers.network.PacketOpenFrame;
 import com.grihail.minepapers.network.PacketPasteMaterials;
 import com.grihail.minepapers.network.PacketReloadRequest;
+import com.grihail.minepapers.network.PacketSaveDrawing;
 import com.grihail.minepapers.network.PacketSaveFrame;
 import com.grihail.minepapers.picture.ContainerPictureFrame;
 import com.grihail.minepapers.picture.EntityPicture;
@@ -65,17 +69,21 @@ public class MinePapersFabric implements ModInitializer, Platform {
         MinePapers.init(FabricLoader.getInstance().getConfigDir(), version, this);
 
         ItemPictureFrame frame = register(BuiltInRegistries.ITEM, MinePapers.FRAME_ID, MinePapers.makeFrame());
+        ItemPaintBrush brush = register(BuiltInRegistries.ITEM, MinePapers.PAINT_BRUSH_ID, MinePapers.makePaintBrush());
         EntityType<EntityPicture> picture = register(BuiltInRegistries.ENTITY_TYPE, MinePapers.PICTURE_ID, MinePapers.makePicture());
         RecipeSerializer<RecipePictureFrame> frameCopy = register(BuiltInRegistries.RECIPE_SERIALIZER, MinePapers.FRAME_COPY_ID, MinePapers.makeFrameCopy());
         MenuType<ContainerPictureFrame> menu = register(BuiltInRegistries.MENU, MinePapers.FRAME_MENU_ID, new ExtendedScreenHandlerType<>(
             (id, inventory, buf) -> ContainerPictureFrame.fromData(id, inventory, ContainerPictureFrame.OpenData.read(buf))));
         MinePapers.FRAME = () -> frame;
+        MinePapers.PAINT_BRUSH = () -> brush;
         MinePapers.PICTURE = () -> picture;
         MinePapers.FRAME_COPY = () -> frameCopy;
         MinePapers.FRAME_MENU = () -> menu;
 
         // Рядом с ванильными картинами и рамками — во вкладке "Функциональные блоки".
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(entries -> entries.accept(frame));
+        // Кисть — во вкладке "Инструменты".
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> entries.accept(brush));
 
         registerPackets();
 
@@ -103,6 +111,9 @@ public class MinePapersFabric implements ModInitializer, Platform {
         toServer(PacketOpenFrame.ID, PacketOpenFrame::read, PacketOpenFrame::apply);
         toServer(PacketPasteMaterials.ID, PacketPasteMaterials::read, PacketPasteMaterials::apply);
         toServer(PacketReloadRequest.ID, PacketReloadRequest::read, PacketReloadRequest::apply);
+        toServer(PacketOpenDrawing.ID, PacketOpenDrawing::read, PacketOpenDrawing::apply);
+        toServer(PacketSaveDrawing.ID, PacketSaveDrawing::read, PacketSaveDrawing::apply);
+        toServer(PacketCloseDrawing.ID, PacketCloseDrawing::read, PacketCloseDrawing::apply);
     }
 
     private static <T extends ModPacket> void toServer(ResourceLocation id, Function<FriendlyByteBuf, T> read, BiConsumer<ServerPlayer, T> apply) {

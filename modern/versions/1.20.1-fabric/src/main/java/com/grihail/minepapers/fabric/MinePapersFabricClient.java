@@ -6,6 +6,7 @@ import com.grihail.minepapers.client.GuiPictureFrame;
 import com.grihail.minepapers.client.ModClient;
 import com.grihail.minepapers.client.RenderPicture;
 import com.grihail.minepapers.client.RenderPictureItem;
+import com.grihail.minepapers.network.PacketDrawingOpened;
 import com.grihail.minepapers.network.PacketFileChunk;
 import com.grihail.minepapers.network.PacketHashes;
 import com.grihail.minepapers.network.PacketReload;
@@ -51,6 +52,10 @@ public class MinePapersFabricClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(PacketReload.ID, (client, handler, buf, sender) -> {
             PacketReload msg = PacketReload.read(buf);
             client.execute(() -> MinePapers.proxy.onReload(msg.key(), msg.entity()));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(PacketDrawingOpened.ID, (client, handler, buf, sender) -> {
+            PacketDrawingOpened msg = PacketDrawingOpened.read(buf);
+            client.execute(() -> MinePapers.proxy.onDrawingOpened(msg.entityId(), msg.maxImageMb()));
         });
 
         EntityRendererRegistry.register(MinePapers.PICTURE.get(), RenderPicture::new);

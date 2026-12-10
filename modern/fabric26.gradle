@@ -32,6 +32,15 @@ sourceSets {
     }
 }
 
+// В JSON версии 26.2 нет org.lwjgl:lwjgl:<версия> без классификатора (только :unsafe и natives), и Loom считает LWJGL
+// старым: LWJGL3UpgradeLibraryProcessor понижает его до 3.3.2 и берёт org.lwjgl только с Maven Central, где нет
+// lwjgl-freetype:3.4.1-mojang-*. LWJGL в 26.x и так новый - этот обработчик убираем (фабрики - лямбды, класс узнаём по экземпляру).
+// Берём список по умолчанию (значение свойства после чтения уже не поменять); контекст для пробного экземпляра - пустой.
+def lwjglContext = new net.fabricmc.loom.configuration.providers.minecraft.library.LibraryContext(null, JavaVersion.current())
+loom.libraryProcessors.set(net.fabricmc.loom.configuration.providers.minecraft.library.LibraryProcessorManager.DEFAULT_LIBRARY_PROCESSORS.findAll {
+    !(it.apply(net.fabricmc.loom.util.Platform.CURRENT, lwjglContext) instanceof net.fabricmc.loom.configuration.providers.minecraft.library.processors.LWJGL3UpgradeLibraryProcessor)
+})
+
 loom {
     accessWidenerPath = new File(fabric26, 'main/resources/minepapers.accesswidener')
 

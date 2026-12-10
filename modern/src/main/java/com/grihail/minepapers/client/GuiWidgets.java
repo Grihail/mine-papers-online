@@ -169,6 +169,27 @@ final class GuiWidgets {
         *///?}
     }
 
+    /** Кнопка маяка 20x20 (кнопки окна рисунка): четыре угла 10x10 кнопки 22x22 без средних полос. */
+    static void beaconButton20(GuiGraphics g, int x, int y, boolean active, boolean checked, boolean hovered) {
+        //? if >=1.20.2 {
+        ResourceLocation sprite = !active ? BEACON_DISABLED : checked ? BEACON_SELECTED : hovered ? BEACON_HIGHLIGHTED : BEACON_BUTTON;
+        for (int i = 0; i < 4; i++) {
+            int dx = i % 2 * 10, dy = i / 2 * 10;
+            //? if >=26.1 {
+            /*g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, 22, 22, dx + dx / 10 * 2, dy + dy / 10 * 2, x + dx, y + dy, 10, 10);
+            *///?} else {
+            g.blitSprite(sprite, 22, 22, dx + dx / 10 * 2, dy + dy / 10 * 2, x + dx, y + dy, 10, 10);
+            //?}
+        }
+        //?} else {
+        /*int u = !active ? 44 : checked ? 22 : hovered ? 66 : 0;
+        for (int i = 0; i < 4; i++) {
+            int dx = i % 2 * 10, dy = i / 2 * 10;
+            g.blit(BEACON, x + dx, y + dy, u + dx + dx / 10 * 2, 219 + dy + dy / 10 * 2, 10, 10);
+        }
+        *///?}
+    }
+
     /** Вкладка творческого режима (вторая слева, сверху), отражённая по диагонали: верх уходит влево, левый край — вверх (вкладка сверху становится вкладкой слева, свет по-прежнему сверху-слева). */
     static void tab(GuiGraphics g, boolean selected, int x, int y, int w, int h) {
         //? if >=26.1 {
@@ -440,6 +461,14 @@ final class GuiWidgets {
             int v = getInt();
             setInt(v);
             change.accept(v);
+        }
+
+        /** Шаг колёсиком (dir: 1 — вправо, -1 — влево) для окна, которое раздаёт колёсико само. Выключенный ползунок не двигается. */
+        void scroll(int dir) {
+            if (!active) return;
+            int v = getInt();
+            setInt(wheel.applyAsInt(v, dir));
+            if (getInt() != v) change.accept(getInt());
         }
 
         @Override

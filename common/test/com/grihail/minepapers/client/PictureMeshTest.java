@@ -84,7 +84,9 @@ class PictureMeshTest {
                     Recorder r = new Recorder();
                     r.draw(s, null, 0, SKIN, SKIN, SKIN);
                     String what = "look " + look + " facing " + facing + " size " + size[0] + "x" + size[1];
-                    assertFalse(r.vertices.isEmpty(), what);
+                    // Граффити без картинки (холст выключен, рамки нет) не рисует ничего.
+                    boolean empty = s.getCanvasKind() == PictureSettings.CANVAS_NONE && s.getFrameShape() == PictureSettings.FRAME_NONE;
+                    assertEquals(empty, r.vertices.isEmpty(), what);
                     assertEquals(0, r.vertices.size() % 4, what + ": quads only");
                     assertEquals(1, r.finished, what);
                     double[] box = CanvasGeometry.canvasBounds(s);
@@ -140,7 +142,7 @@ class PictureMeshTest {
         float[] expected = { 0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f }; // вниз, вверх, север, юг, запад, восток
         for (int facing = 0; facing < 6; facing++) {
             PictureSettings s = new PictureSettings();
-            s.mode = PictureSettings.MODE_DECAL; // без холста: только лицевой прямоугольник-заглушка
+            s.mode = PictureSettings.MODE_PLATE; // пластина без картинки: первой идёт лицевая сторона заглушки
             s.facing = facing;
             Recorder r = new Recorder();
             r.draw(s, null, 0, SKIN, SKIN, SKIN);
@@ -149,12 +151,12 @@ class PictureMeshTest {
     }
 
     @Test
-    void graffitiWithoutPictureShowsPlainCanvasOnly() {
+    void graffitiWithoutPictureDrawsNothing() {
         PictureSettings s = new PictureSettings();
         s.mode = PictureSettings.MODE_DECAL;
         Recorder r = new Recorder();
         r.draw(s, null, 0, SKIN, SKIN, SKIN);
-        assertEquals(4, r.vertices.size(), "one placeholder quad, no edges");
+        assertEquals(0, r.vertices.size(), "the canvas is off: no placeholder");
     }
 
     /** Рисунок кистью — на своём месте раскладки (здесь во весь холст 2x3), чуть над картинкой; у граффити — как граффити (со смещением полигонов). */
@@ -182,11 +184,15 @@ class PictureMeshTest {
             boolean decal = s.getCanvasKind() == PictureSettings.CANVAS_NONE && s.getFrameShape() == PictureSettings.FRAME_NONE;
             int kind = decal ? PictureMesh.DECAL : PictureMesh.DRAWING;
             assertEquals(kind, (int) r.kinds.get(r.kinds.size() - 1), "look " + look);
-            // Рисунок — последний, шесть клеток холста 2x3 по четыре вершины; всё до него — как без рисунка.
-            assertEquals(plain.vertices.size() + 6 * 4, r.vertices.size(), "look " + look);
+            // Рисунок — последний, шесть клеток холста 2x3 по четыре вершины. Всё до него — как без рисунка; только у пластины рисунок заменяет заглушку-холст.
+            if (s.getCanvasKind() != PictureSettings.CANVAS_PICTURE) {
+                assertEquals(plain.vertices.size() + 6 * 4, r.vertices.size(), "look " + look);
+            } else {
+                assertTrue(r.vertices.size() < plain.vertices.size() + 6 * 4, "look " + look + ": placeholder canvas under the drawing");
+            }
             double[] box = CanvasGeometry.canvasBounds(s);
             double[] o = CanvasGeometry.origin(s);
-            for (int i = plain.vertices.size(); i < r.vertices.size(); i++) {
+            for (int i = r.vertices.size() - 6 * 4; i < r.vertices.size(); i++) {
                 double[] v = r.vertices.get(i);
                 // Как и картинка, рисунок может быть на доли пикселя над хитбоксом (над холстом-блоком).
                 for (int a = 0; a < 3; a++) {

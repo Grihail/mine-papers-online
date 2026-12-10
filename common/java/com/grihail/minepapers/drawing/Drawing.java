@@ -150,6 +150,14 @@ public final class Drawing {
         return new Rectangle(0, 0, width, height);
     }
 
+    /** Копия документа (объекты и пиксели слоёв): её сохраняют в фоне, пока редактор меняет оригинал. */
+    public Drawing copy() {
+        Drawing d = new Drawing(width, height);
+        d.shapes.addAll(copyShapes());
+        for (Layer l : layers) d.layers.add(new Layer(l.id, l.below, RasterOps.copy(l.image, full())));
+        return d;
+    }
+
     public List<Shape> copyShapes() {
         List<Shape> out = new ArrayList<>(shapes.size());
         for (Shape s : shapes) out.add(s.copy());
