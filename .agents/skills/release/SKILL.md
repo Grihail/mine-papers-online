@@ -50,7 +50,13 @@ gh run list --workflow curseforge.yml --limit 1
 
 Проверить: автор - пользователь, в сообщении нет атрибуции; в `gh run list` появился run с веткой `vX.Y.Z` (если нет сразу - повторить через несколько секунд). Затем следить за ним в фоне (`gh run watch <id> --exit-status` с `run_in_background`), по завершении разобрать лог (раздел 3) и сообщить итог: сколько файлов загружено, file id, ссылка на run.
 
-Пользователю в ответе: одна строка - что тег запушен и run идёт (ссылка `gh run view <id> --web` или URL), и что сообщишь итог.
+Пользователю в ответе, сразу, не дожидаясь просьбы: что тег запушен и run идёт, и три ссылки:
+
+- run в GitHub Actions - URL из `gh run view <id> --json url --jq .url`;
+- страница проекта на CurseForge: <https://www.curseforge.com/projects/1744233>;
+- модерация файлов: <https://authors.curseforge.com/> -> проект -> Files.
+
+И что сообщишь итог.
 
 Пробный прогон - только если пользователь попросил: запушить `main` и `gh workflow run curseforge.yml -f ref=main -f dry_run=true`, норма `Dry run OK: N files`.
 
@@ -94,6 +100,6 @@ grep -n -E "BUILD|What went wrong|Execution failed|Caused by|^ERROR:|WARNING: (t
 ## Что получается на CurseForge
 
 - Имя файла: `<версия игры>-<загрузчик>-<версия мода>`, например `26.3-neoforge-1.6.1`.
-- Версии игры: номер Minecraft, загрузчик, `Client`, `Server`.
+- Версии игры: номер Minecraft, загрузчик, `Client`, `Server`, `Java N` (из `java_version` узла или `JavaLanguageVersion.of(N)` в build.gradle старых версий).
 - Описание: раздел версии из `CHANGELOG.md` (markdown).
 - Файлы нового релиза сначала проходят модерацию CurseForge и появляются на странице мода не сразу. Статус - в https://authors.curseforge.com/ -> проект -> Files.
