@@ -5,20 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ver
 
 ## [Unreleased]
 
-### Added
+## [1.7.0]
 
-- Minecraft 1.12.2: the paint brush and palette (stick, feather, any planks, red, green and blue dye). Right-click a picture with it to draw over the picture; everyone sees the drawing, and it shows on the picture's item icon too. Drawing rights are the same as for the picture settings.
-- The paint brush and the drawing editor on Minecraft 1.7.10 (Forge), 1.20.1, 1.21.1, 26.1.2, 26.2 and 26.3 (Forge, NeoForge and Fabric): every version of the mod. In the creative inventory the brush is on the Tools tab (Tools and Utilities on 1.20 and newer). On 1.7.10 the brush has to be in your hand, as there is no off hand.
-- The drawing editor: pencil, brush, eraser, fill, eyedropper, pixel selection, and lines, arrows, rectangles, ellipses and text that stay editable and can be rotated. The drawing lies exactly on the visible part of the picture's image and takes its pixel size and colors. The Clear button starts the drawing over. Text can mix colors, fonts, sizes, bold and italic: select letters with the mouse or Shift+arrows and change them in the top bar. Tools are grouped as in Photoshop (hold or right-click a tool button for the rest of its group, Shift+hotkey cycles). Rectangular marquee, elliptical marquee, lasso and polygonal lasso (one tool group) select pixels together with the shapes they touch, to move, copy or delete them at once. Shift adds to the selection, Alt subtracts, Shift+Alt intersects; selections can be undone and redone like any other step. Pixels drawn after a shape lie above it: the drawing keeps the order in which things were drawn. Save keeps the editor open; Cancel asks before throwing away unsaved changes. Zoom with the mouse wheel, undo and redo, a color picker, the picture under the drawing with adjustable opacity, and the drawing resolution in pixels per block.
-- New server setting `exclusiveDrawing` in config/minepapers.json (default `false`): only one player at a time can draw on a picture.
+### Added
+- Paint brush and palette on every version of the mod: 1.7.10, 1.12.2, 1.20.1, 1.21.1, 26.1.2, 26.2 and 26.3 (Forge, NeoForge, Fabric).
+- Recipe: stick, feather, any planks, red, green and blue dye.
+- In creative mode, the brush is on the Tools tab.
+- Right-click a picture with the brush to draw over it. Every player sees the drawing. Anyone who can change the picture settings can draw on it.
+- On 1.7.10 the brush must be in your main hand, as there is no off hand.
+- Drawing tools: pencil, brush, eraser, fill, eyedropper.
+- Shapes: lines, arrows, rectangles, ellipses. They stay editable and can be rotated.
+- Text: one label can mix colors, fonts, sizes, bold and italic.
+- Selections: rectangle, ellipse, lasso, polygonal lasso. You can add to them, subtract from them and intersect them.
+- The editor has zoom, undo and redo, a color picker, the picture under the drawing with adjustable opacity, and drawing resolution. The Clear button starts the drawing over.
+- Save keeps the editor open. Cancel asks before throwing away unsaved changes.
+- The drawing fits exactly over the visible part of the image and takes its pixel size and colors.
+- The drawing also shows on the picture's item icon.
+- New server setting `exclusiveDrawing`: only one player at a time can draw on a picture.
 
 ### Changed
-
-- The license is now PolyForm Shield 1.0.0 instead of LGPLv3. You can still use, change and share the mod, but not to offer a product that competes with it. Versions released before stay under LGPLv3.
+- The license is now PolyForm Shield 1.0.0 instead of LGPLv3. You can still use, change and share the mod, but not to make a product that competes with it. Older versions stay under LGPLv3.
 
 ### Fixed
-
-- With the canvas turned off, a picture with no image no longer shows the default canvas texture, in the world and on its item icon.
+- With the canvas turned off, an empty picture no longer shows the default canvas texture, in the world or on its item icon.
 
 ## [1.6.1]
 
