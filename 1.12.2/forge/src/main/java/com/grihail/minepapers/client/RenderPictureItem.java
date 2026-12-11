@@ -65,7 +65,7 @@ public class RenderPictureItem extends TileEntityItemStackRenderer {
         boolean canvasBlock = l.canvasBlock;
         int ring = l.ring, iw = l.iw, ih = l.ih, x0 = l.x0, y0 = l.y0, x1 = l.x1, y1 = l.y1;
         int cx0 = l.cx0, cy0 = l.cy0, cx1 = l.cx1, cy1 = l.cy1;
-        PictureManager.Variant thumb = l.thumbnail();
+        PictureManager.Variant thumb = l.thumbnail(), drawing = l.drawing(thumb);
 
         flat = transform == TransformType.GUI;
         b = t.getBuffer();
@@ -95,8 +95,8 @@ public class RenderPictureItem extends TileEntityItemStackRenderer {
             t.draw();
         }
 
-        // 2. Картинка. На холсте из блока — на его фоне, как в мире. Без холста и у пластины прозрачный фон картинки остаётся прозрачным (в инвентаре под ним шахматка), а в руке и на земле она выдавливается по пикселям, как обычные предметы.
-        if (thumb != null) {
+        // 2. Картинка и рисунок кистью над ней. На холсте из блока — на его фоне, как в мире. Без холста и у пластины прозрачный фон картинки остаётся прозрачным (в инвентаре под ним шахматка), а в руке и на земле она выдавливается по пикселям, как обычные предметы.
+        if (thumb != null || drawing != null) {
             if (canvasBlock) {
                 FrameSkin canvas = FrameSkin.canvas(s.canvas);
                 mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
@@ -110,9 +110,9 @@ public class RenderPictureItem extends TileEntityItemStackRenderer {
                 rect(0, cx0, cy0, cx1, cy1, cx0 / (double) ICON, cy0 / (double) ICON, cx1 / (double) ICON, cy1 / (double) ICON, 0);
                 t.draw();
             }
-            GlStateManager.bindTexture((Integer) thumb.getTexture());
-            double[] p = l.picture(thumb);
+            double[] p = thumb != null ? l.picture(thumb) : null;
             if (p != null) {
+                GlStateManager.bindTexture((Integer) thumb.getTexture());
                 begin(1f, 1f, 1f, 1f);
                 if (ring == 0 && !canvasBlock && !flat) {
                     extruded(p[0], p[1], p[2], p[3], 0, 0, 1, 1, thumb.width, thumb.height);
@@ -122,23 +122,25 @@ public class RenderPictureItem extends TileEntityItemStackRenderer {
                 }
                 t.draw();
             }
-        } else {
-            // Пока картинки нет — пейзаж с обычной иконки (без рамки — без её деревянной рамки)
+            double[] d = drawing != null ? l.picture(drawing) : null;
+            if (d != null) {
+                GlStateManager.bindTexture((Integer) drawing.getTexture());
+                begin(1f, 1f, 1f, 1f);
+                for (int face = 0; face < faces(); face++) rect(face, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], 2);
+                t.draw();
+            }
+        } else if (canvasBlock) {
+            // Пока картинки нет — на холсте пейзаж с обычной иконки
             mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
             TextureAtlasSprite placeholder = mc.getTextureMapBlocks().getAtlasSprite(PLACEHOLDER.toString());
             begin(1f, 1f, 1f, 1f);
-            if (ring > 0 || canvasBlock) {
-                for (int face = 0; face < faces(); face++) atlasRect(placeholder, face, cx0, cy0, cx1, cy1);
-            } else {
-                double pu0 = placeholder.getInterpolatedU(RING), pu1 = placeholder.getInterpolatedU(ICON - RING);
-                double pv0 = placeholder.getInterpolatedV(RING), pv1 = placeholder.getInterpolatedV(ICON - RING);
-                if (flat) {
-                    rect(0, cx0, cy0, cx1, cy1, pu0, pv0, pu1, pv1, 0);
-                } else {
-                    extruded(cx0, cy0, cx1, cy1, pu0, pv0, pu1, pv1, ICON - 2 * RING, ICON - 2 * RING);
-                    surface(cx0, cy0, cx1, cy1, 0);
-                }
-            }
+            for (int face = 0; face < faces(); face++) atlasRect(placeholder, face, cx0, cy0, cx1, cy1);
+            t.draw();
+        } else if (flat) {
+            // Без холста заглушки нет, как в мире: в инвентаре — только шахматка.
+            mc.getTextureManager().bindTexture(ALPHA_GRID);
+            begin(1f, 1f, 1f, 1f);
+            rect(0, cx0, cy0, cx1, cy1, cx0 / (double) ICON, cy0 / (double) ICON, cx1 / (double) ICON, cy1 / (double) ICON, 0);
             t.draw();
         }
 
@@ -149,7 +151,7 @@ public class RenderPictureItem extends TileEntityItemStackRenderer {
             begin(glass.r, glass.g, glass.b, 1f);
             for (int face = 0; face < faces(); face++) {
                 rect(face, cx0, cy0, cx1, cy1, glass.icon.getInterpolatedU(0), glass.icon.getInterpolatedV(0),
-                    glass.icon.getInterpolatedU(16), glass.icon.getInterpolatedV(16), 2);
+                    glass.icon.getInterpolatedU(16), glass.icon.getInterpolatedV(16), 3);
             }
             t.draw();
         }
@@ -159,7 +161,7 @@ public class RenderPictureItem extends TileEntityItemStackRenderer {
             double[] m = l.nsfwMark();
             mc.getTextureManager().bindTexture(NSFW_MARK);
             begin(1f, 1f, 1f, 1f);
-            for (int face = 0; face < faces(); face++) rect(face, m[0], m[1], m[2], m[3], 0, 0, 1, 1, 2);
+            for (int face = 0; face < faces(); face++) rect(face, m[0], m[1], m[2], m[3], 0, 0, 1, 1, 3);
             t.draw();
         }
         // 4. В инвентаре — метка светящегося материала в правом верхнем углу.
@@ -168,7 +170,7 @@ public class RenderPictureItem extends TileEntityItemStackRenderer {
             double[] m = IconLayout.glowMark(), uv = IconLayout.glowMarkUv(glow);
             mc.getTextureManager().bindTexture(GLOW_MARKS);
             begin(1f, 1f, 1f, 1f);
-            rect(0, m[0], m[1], m[2], m[3], uv[0], uv[1], uv[2], uv[3], 3);
+            rect(0, m[0], m[1], m[2], m[3], uv[0], uv[1], uv[2], uv[3], 4);
             t.draw();
         }
         if (stack.hasEffect()) glint(mc);
