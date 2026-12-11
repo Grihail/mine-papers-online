@@ -63,9 +63,22 @@ def release_type(version):
     return "beta" if "beta" in lowered or "-rc" in lowered else "release"
 
 
-def game_version_names(target):
+def java_version(target_dir):
+    """Версия Java цели: java_version из gradle.properties узла modern/versions или JavaLanguageVersion.of(N) из build.gradle старых версий."""
+    props = target_dir / "gradle.properties"
+    if props.is_file():
+        match = re.search(r"^java_version\s*=\s*(\d+)", props.read_text(encoding="utf-8"), re.M)
+        if match:
+            return match.group(1)
+    build = target_dir / "build.gradle"
+    match = re.search(r"JavaLanguageVersion\.of\((\d+)\)", build.read_text(encoding="utf-8")) if build.is_file() else None
+    return match.group(1) if match else None
+
+
+def game_version_names(target, target_dir):
     mc, loader = target.split("-")
-    return [mc, LOADERS[loader]] + ENVIRONMENTS
+    java = java_version(target_dir)
+    return [mc, LOADERS[loader]] + ENVIRONMENTS + ([f"Java {java}"] if java else [])
 
 
 def call(method, path, token, body=None, content_type=None):
@@ -97,14 +110,14 @@ def multipart(metadata, jar):
     return head + jar.read_bytes() + f"\r\n--{boundary}--\r\n".encode("utf-8"), f"multipart/form-data; boundary={boundary}"
 
 
-def metadata_for(target, version, changelog):
+def metadata_for(target, target_dir, version, changelog):
     mc, loader = target.split("-")
     metadata = {
         "changelog": changelog,
         "changelogType": "markdown",
         # Имя файла на сайте: 26.3-neoforge-1.6.0
         "displayName": f"{target}-{version}",
-        "gameVersionNames": game_version_names(target),
+        "gameVersionNames": game_version_names(target, target_dir),
         "releaseType": release_type(version),
     }
     if loader == "fabric":
@@ -146,7 +159,9 @@ def main():
     else:
         known = {v["name"] for v in call("GET", "/game/versions", token)}
         for target in selected:
-            errors += [f"{target}: CurseForge has no game version '{name}'" for name in game_version_names(target) if name not in known]
+            if java_version(dirs[target]) is None:
+                errors.append(f"{target}: Java version not found in {dirs[target]}")
+            errors += [f"{target}: CurseForge has no game version '{name}'" for name in game_version_names(target, dirs[target]) if name not in known]
 
     if dry_run:
         for problem in release_problems:
@@ -161,7 +176,7 @@ def main():
 
     failed = []
     for target in selected:
-        metadata = metadata_for(target, version, changelog or "")
+        metadata = metadata_for(target, dirs[target], version, changelog or "")
         print(f"{target}: {jars[target].name} -> {metadata['gameVersionNames']}, {metadata['releaseType']}")
         if dry_run:
             continue
