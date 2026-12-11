@@ -4,7 +4,7 @@
 
 ## Crafting
 
-![Crafting](https://media.forgecdn.net/attachments/description/1744233/description_89d14f43-5202-4abe-9ac6-70882bc31fc3.png)
+![Picture frame recipe](https://raw.githubusercontent.com/Grihail/mine-papers-online/main/docs/images/crafting-picture-frame.png)
 
 Item frame + painting + book and quill + glass pane (shapeless). Server owners can change the recipe in `config/minepapers.json`: any items, including modded ones, shapeless or shaped up to 3x3.
 
@@ -35,6 +35,8 @@ A folder becomes a **slideshow**, in random order or alphabetically, and every p
 - **Puzzle:** pictures with the same group number on one wall become one big picture, like a triptych. Each shows its own part, and the settings stay in sync.
 
 ## Drawing
+
+![Paint brush recipe](https://raw.githubusercontent.com/Grihail/mine-papers-online/main/docs/images/crafting-paint-brush.png)
 
 Craft a **paint brush and palette** (stick, feather, any planks, red, green and blue dye) and right-click a picture to draw over it. Pencil, brush, eraser, fill, eyedropper, lines, arrows, rectangles, ellipses and text. Shapes and text stay editable and can be rotated. Selections work like in Photoshop. Every player sees the drawing.
 
