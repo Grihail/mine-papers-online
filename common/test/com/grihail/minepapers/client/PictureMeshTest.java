@@ -84,8 +84,8 @@ class PictureMeshTest {
                     Recorder r = new Recorder();
                     r.draw(s, null, 0, SKIN, SKIN, SKIN);
                     String what = "look " + look + " facing " + facing + " size " + size[0] + "x" + size[1];
-                    // Граффити без картинки (холст выключен, рамки нет) не рисует ничего.
-                    boolean empty = s.getCanvasKind() == PictureSettings.CANVAS_NONE && s.getFrameShape() == PictureSettings.FRAME_NONE;
+                    // Без холста-блока и без рамки пустая картина не рисует ничего.
+                    boolean empty = s.getCanvasKind() != PictureSettings.CANVAS_BLOCK && s.getFrameShape() == PictureSettings.FRAME_NONE;
                     assertEquals(empty, r.vertices.isEmpty(), what);
                     assertEquals(0, r.vertices.size() % 4, what + ": quads only");
                     assertEquals(1, r.finished, what);
@@ -142,7 +142,7 @@ class PictureMeshTest {
         float[] expected = { 0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f }; // вниз, вверх, север, юг, запад, восток
         for (int facing = 0; facing < 6; facing++) {
             PictureSettings s = new PictureSettings();
-            s.mode = PictureSettings.MODE_PLATE; // пластина без картинки: первой идёт лицевая сторона заглушки
+            s.mode = PictureSettings.MODE_PANEL; // холст-блок: первой идёт его лицевая сторона
             s.facing = facing;
             Recorder r = new Recorder();
             r.draw(s, null, 0, SKIN, SKIN, SKIN);
@@ -184,12 +184,8 @@ class PictureMeshTest {
             boolean decal = s.getCanvasKind() == PictureSettings.CANVAS_NONE && s.getFrameShape() == PictureSettings.FRAME_NONE;
             int kind = decal ? PictureMesh.DECAL : PictureMesh.DRAWING;
             assertEquals(kind, (int) r.kinds.get(r.kinds.size() - 1), "look " + look);
-            // Рисунок — последний, шесть клеток холста 2x3 по четыре вершины. Всё до него — как без рисунка; только у пластины рисунок заменяет заглушку-холст.
-            if (s.getCanvasKind() != PictureSettings.CANVAS_PICTURE) {
-                assertEquals(plain.vertices.size() + 6 * 4, r.vertices.size(), "look " + look);
-            } else {
-                assertTrue(r.vertices.size() < plain.vertices.size() + 6 * 4, "look " + look + ": placeholder canvas under the drawing");
-            }
+            // Рисунок — последний, шесть клеток холста 2x3 по четыре вершины; всё до него — как без рисунка.
+            assertEquals(plain.vertices.size() + 6 * 4, r.vertices.size(), "look " + look);
             double[] box = CanvasGeometry.canvasBounds(s);
             double[] o = CanvasGeometry.origin(s);
             for (int i = r.vertices.size() - 6 * 4; i < r.vertices.size(); i++) {

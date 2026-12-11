@@ -54,6 +54,23 @@ public final class IconLayout {
         return key == null ? null : PictureManager.thumbnail(key, ImageStylizer.Layout.icon(s, inner));
     }
 
+    /** Миниатюра рисунка кистью (null — нет, ещё не готова или картина скрыта): как в мире, растянута на видимую часть картинки thumb, у картины без источника — на весь холст. Место на иконке — picture(). */
+    public PictureManager.Variant drawing(PictureManager.Variant thumb) {
+        String hex = hidden ? null : s.getDrawingBakedHex();
+        if (hex == null) return null;
+        double[] rect;
+        if (s.getSourceKey() == null) {
+            rect = new double[] { 0, 0, w, h };
+        } else {
+            if (thumb == null || thumb.origWidth() <= 0 || thumb.origHeight() <= 0) return null;
+            int ow = thumb.origWidth(), oh = thumb.origHeight();
+            double[] p = ImageStylizer.placement(ImageStylizer.Layout.of(s, ow, oh), ow, oh);
+            if (p == null) return null;
+            rect = new double[] { p[4], p[5], p[6], p[7] };
+        }
+        return PictureManager.thumbnail("shared:" + hex, ImageStylizer.Layout.drawingIcon(s, rect, inner));
+    }
+
     /** Где на иконке видна миниатюра thumb (внутри — только то, что видно из-под багета): {x0, y0, x1, y1} на иконке и {u0, v0, u1, v1} в текстуре миниатюры (0..1); null — ничего не видно. */
     public double[] picture(PictureManager.Variant thumb) {
         double ov = overlap, ww = w - 2 * ov, wh = h - 2 * ov;

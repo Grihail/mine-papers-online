@@ -89,6 +89,13 @@ public final class ImageStylizer {
                 tile.pixelsPerBlock, tile);
         }
 
+        /** Рисунок кистью на иконке предмета: как drawing, но большая сторона холста — iconPixels пикселей. */
+        public static Layout drawingIcon(PictureSettings tile, double[] rect, int iconPixels) {
+            double ppb = iconPixels / Math.max(tile.getWidthBlocks(), tile.getHeightBlocks());
+            return new Layout(rect[2] - rect[0], rect[3] - rect[1], 0, 0, 0, 0, rect[0], rect[1], PictureSettings.FIT_FILL, ppb,
+                tile.pixelsPerBlock, tile);
+        }
+
         /** Размер холста в блоках: 0 по одной из сторон = подобрать по пропорциям картинки. У картины, собранной в пазл (PictureSettings.clientPuzzle), холст — общий прямоугольник группы. */
         public static Layout of(PictureSettings tile, int imageW, int imageH) {
             PuzzleGroup g = tile.clientPuzzle;

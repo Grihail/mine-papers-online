@@ -138,7 +138,7 @@ public class RenderPictureItem extends BlockEntityWithoutLevelRenderer {
         IconLayout l = new IconLayout(s);
         boolean plate = l.plate, canvasBlock = l.canvasBlock;
         int ring = l.ring, x0 = l.x0, y0 = l.y0, x1 = l.x1, y1 = l.y1, cx0 = l.cx0, cy0 = l.cy0, cx1 = l.cx1, cy1 = l.cy1;
-        PictureManager.Variant thumb = l.thumbnail();
+        PictureManager.Variant thumb = l.thumbnail(), drawing = l.drawing(thumb);
 
         this.pose = pose;
         this.sink = sink;
@@ -161,9 +161,9 @@ public class RenderPictureItem extends BlockEntityWithoutLevelRenderer {
             sides(canvas.sprite, x0, y0, x1, y1);
         }
 
-        // 2. Картинка. На холсте из блока — на его фоне, как в мире. Без холста прозрачный фон картинки остаётся прозрачным (в инвентаре под ним шахматка), а в руке и на земле она выдавливается по пикселям, как обычные предметы. Пластина — цельная, торцы только по краю.
+        // 2. Картинка и рисунок кистью над ней. На холсте из блока — на его фоне, как в мире. Без холста прозрачный фон картинки остаётся прозрачным (в инвентаре под ним шахматка), а в руке и на земле она выдавливается по пикселям, как обычные предметы. Пластина — цельная, торцы только по краю.
         color(1f, 1f, 1f);
-        if (thumb != null) {
+        if (thumb != null || drawing != null) {
             if (canvasBlock) {
                 FrameSkin canvas = FrameSkin.canvas(s.canvas);
                 out = buffer(canvas.sprite);
@@ -174,9 +174,9 @@ public class RenderPictureItem extends BlockEntityWithoutLevelRenderer {
                 out = buffer(ALPHA_GRID, true);
                 rect(0, cx0, cy0, cx1, cy1, cx0 / (double) ICON, cy0 / (double) ICON, cx1 / (double) ICON, cy1 / (double) ICON, 0);
             }
-            out = buffer((ResourceLocation) thumb.getTexture(), true);
-            double[] p = l.picture(thumb);
+            double[] p = thumb != null ? l.picture(thumb) : null;
             if (p != null) {
+                out = buffer((ResourceLocation) thumb.getTexture(), true);
                 if (ring == 0 && !canvasBlock && !flat && thumb.pixels != null) {
                     int[] px = thumb.pixels;
                     int tw = thumb.width;
@@ -186,23 +186,20 @@ public class RenderPictureItem extends BlockEntityWithoutLevelRenderer {
                     for (int face = 0; face < faces(); face++) rect(face, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], 1);
                 }
             }
-        } else {
-            // Пока картинки нет — пейзаж с обычной иконки (без рамки — без её деревянной рамки)
+            double[] d = drawing != null ? l.picture(drawing) : null;
+            if (d != null) {
+                out = buffer((ResourceLocation) drawing.getTexture(), true);
+                for (int face = 0; face < faces(); face++) rect(face, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], 2);
+            }
+        } else if (canvasBlock) {
+            // Пока картинки нет — на холсте пейзаж с обычной иконки
             TextureAtlasSprite placeholder = FrameSkin.sprite(FrameSkin.ICON);
             out = buffer(placeholder);
-            if (ring > 0 || canvasBlock) {
-                for (int face = 0; face < faces(); face++) atlasRect(placeholder, face, cx0, cy0, cx1, cy1);
-            } else {
-                double pu0 = texU(placeholder, RING), pu1 = texU(placeholder, ICON - RING);
-                double pv0 = texV(placeholder, RING), pv1 = texV(placeholder, ICON - RING);
-                if (flat) {
-                    rect(0, cx0, cy0, cx1, cy1, pu0, pv0, pu1, pv1, 0);
-                } else {
-                    int size = ICON - 2 * RING;
-                    extruded(cx0, cy0, cx1, cy1, pu0, pv0, pu1, pv1, size, size,
-                        (x, y) -> !placeholder.contents().isTransparent(0, RING + x, RING + y));
-                }
-            }
+            for (int face = 0; face < faces(); face++) atlasRect(placeholder, face, cx0, cy0, cx1, cy1);
+        } else if (flat) {
+            // Без холста заглушки нет, как в мире: в инвентаре — только шахматка.
+            out = buffer(ALPHA_GRID, true);
+            rect(0, cx0, cy0, cx1, cy1, cx0 / (double) ICON, cy0 / (double) ICON, cx1 / (double) ICON, cy1 / (double) ICON, 0);
         }
         // 2б. Стекло поверх картинки, как в мире: обычное стекло мода или текстура блока из слота стекла — на весь холст.
         if (s.glass) {
@@ -210,7 +207,7 @@ public class RenderPictureItem extends BlockEntityWithoutLevelRenderer {
             out = buffer(glass.sprite.atlasLocation(), true);
             color(glass.r, glass.g, glass.b);
             for (int face = 0; face < faces(); face++) {
-                rect(face, cx0, cy0, cx1, cy1, texU(glass.sprite, 0), texV(glass.sprite, 0), texU(glass.sprite, ICON), texV(glass.sprite, ICON), 2);
+                rect(face, cx0, cy0, cx1, cy1, texU(glass.sprite, 0), texV(glass.sprite, 0), texU(glass.sprite, ICON), texV(glass.sprite, ICON), 3);
             }
             color(1f, 1f, 1f);
         }
@@ -219,7 +216,7 @@ public class RenderPictureItem extends BlockEntityWithoutLevelRenderer {
             double[] m = l.nsfwMark();
             out = buffer(NSFW_MARK, false);
             color(1f, 1f, 1f);
-            for (int face = 0; face < faces(); face++) rect(face, m[0], m[1], m[2], m[3], 0, 0, 1, 1, 2);
+            for (int face = 0; face < faces(); face++) rect(face, m[0], m[1], m[2], m[3], 0, 0, 1, 1, 3);
         }
         // 4. В инвентаре — метка светящегося материала в правом верхнем углу.
         int glow = IconLayout.glowMarkKind(PictureFrame.isGlowDust(s.glow.stack()), s.glowLevel());
@@ -227,7 +224,7 @@ public class RenderPictureItem extends BlockEntityWithoutLevelRenderer {
             double[] m = IconLayout.glowMark(), uv = IconLayout.glowMarkUv(glow);
             out = buffer(GLOW_MARKS, true); // ореол метки полупрозрачный
             color(1f, 1f, 1f);
-            rect(0, m[0], m[1], m[2], m[3], uv[0], uv[1], uv[2], uv[3], 3);
+            rect(0, m[0], m[1], m[2], m[3], uv[0], uv[1], uv[2], uv[3], 4);
         }
         if (foil && PictureRenderTypes.glint() != null) glint();
         out = null;
