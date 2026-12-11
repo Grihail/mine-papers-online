@@ -36,7 +36,7 @@ A folder becomes a **slideshow**, in random order or alphabetically, and every p
 
 ## Drawing
 
-Craft a **paint brush and palette** (stick, feather, any planks, red, yellow and blue dye) and right-click a picture to draw over it. Pencil, brush, eraser, fill, eyedropper, lines, arrows, rectangles, ellipses and text. Shapes and text stay editable and can be rotated. Selections work like in Photoshop. Every player sees the drawing.
+Craft a **paint brush and palette** (stick, feather, any planks, red, green and blue dye) and right-click a picture to draw over it. Pencil, brush, eraser, fill, eyedropper, lines, arrows, rectangles, ellipses and text. Shapes and text stay editable and can be rotated. Selections work like in Photoshop. Every player sees the drawing.
 
 ## Feels like vanilla
 

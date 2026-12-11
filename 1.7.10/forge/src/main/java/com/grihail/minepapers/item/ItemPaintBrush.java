@@ -33,9 +33,9 @@ public class ItemPaintBrush extends Item {
         return held != null && held.getItem() == MinePapers.paintBrush;
     }
 
-    /** Рецепт без формы: палка, перо, любые доски и три красителя (красный, жёлтый, синий). */
+    /** Рецепт без формы: палка, перо, любые доски и три красителя (красный, зелёный, синий). */
     public static IRecipe recipe() {
         return new ShapelessOreRecipe(new ItemStack(MinePapers.paintBrush), Items.stick, Items.feather, "plankWood",
-            "dyeRed", "dyeYellow", "dyeBlue");
+            "dyeRed", "dyeGreen", "dyeBlue");
     }
 }
