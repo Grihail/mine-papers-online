@@ -6,7 +6,7 @@
     { "item": "minecraft:feather" },
     { "tag": "minecraft:planks" },
     { "item": "minecraft:red_dye" },
-    { "item": "minecraft:yellow_dye" },
+    { "item": "minecraft:green_dye" },
     { "item": "minecraft:blue_dye" }
   ],
   "result": {
